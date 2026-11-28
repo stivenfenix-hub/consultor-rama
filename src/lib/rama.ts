@@ -161,12 +161,17 @@ async function turno() {
  * Turno GLOBAL por consulta (24 nov 2026), guardado en la base para que valga
  * entre todos los procesos y servidores: cargas de varios abogados, "Actualizar",
  * documentos del cron, monitor y cola nocturna. Entre el inicio de una consulta y
- * la siguiente pasan al menos RAMA_GLOBAL_GAP_MS (2 s: máx. 30 por minuto en
- * total). El 24 nov la Rama bloqueó tras 45 radicados de un abogado + ráfagas de
- * documentos del cron (1 por segundo) + la carga de otro abogado a la vez.
+ * la siguiente pasan al menos RAMA_GLOBAL_GAP_MS. El 24 nov la Rama bloqueó tras
+ * 45 radicados de un abogado + ráfagas de documentos del cron (1 por segundo) + la
+ * carga de otro abogado a la vez.
+ * 28 nov 2026: de 2 s (30/min) a 4 s (máx. 15 consultas por minuto en TOTAL, de día
+ * y de noche). Ese sábado el root cargó 37 tandas de 5 radicados en 25 min: la fila
+ * de 20 s por radicado se respetó, pero las partes y documentos de cada uno (en
+ * segundo plano) se sumaban hasta ~30/min y la Rama bloqueó a las 2:39 y 2:47 p. m.
+ * La cola nocturna, que nunca bloquea, va a ~15/min: ese es el ritmo seguro.
  * Si alguien recibe un bloqueo (403/429), todos frenan 5 min (fila id 3).
  */
-const ESPACIO_GLOBAL_S = Math.max(0, Number(process.env.RAMA_GLOBAL_GAP_MS ?? 2000) || 0) / 1000;
+const ESPACIO_GLOBAL_S = Math.max(0, Number(process.env.RAMA_GLOBAL_GAP_MS ?? 4000) || 0) / 1000;
 let tablaTurno = false;
 async function turnoGlobal() {
   if (!ESPACIO_GLOBAL_S) return;
