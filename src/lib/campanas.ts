@@ -204,10 +204,13 @@ const horaBogota = () => {
 /**
  * Lo llama el cron de cada 5 minutos: envía 1 o 2 correos de campaña, de
  * 8 a.m. a 7 p.m. (Bogotá) y sin pasar el máximo diario.
+ * Los de vencimiento de la prueba ("vencido…") salen el mismo día en que vence:
+ * de 7 a.m. a 10 p.m., igual que su WhatsApp (28 nov 2026).
  */
 export async function procesarCorreosCampana(): Promise<number> {
   const h = horaBogota();
-  if (h < 8 || h >= 19) return 0;
+  if (h < 7 || h >= 22) return 0;
+  const soloVencido = h < 8 || h >= 19;
   await asegurarCola();
   const { asegurarColumnaDesactivado } = await import("./cuenta-desactivada");
   await asegurarColumnaDesactivado();
@@ -223,10 +226,12 @@ export async function procesarCorreosCampana(): Promise<number> {
   >(
     `UPDATE "CorreoCola" SET estado = 'enviando'
      WHERE id IN (SELECT q.id FROM "CorreoCola" q WHERE q.estado = 'pendiente'
+                    AND (NOT $2::boolean OR q.campana LIKE 'vencido%')
                     AND NOT EXISTS (SELECT 1 FROM "User" u WHERE u.id = q."userId" AND u."desactivadoAt" IS NOT NULL)
                   ORDER BY q.id LIMIT $1 FOR UPDATE SKIP LOCKED)
      RETURNING id, para, asunto, html, texto, adjunto, "adjuntoNombre"`,
     lote,
+    soloVencido,
   );
   let enviados = 0;
   for (const f of filas) {
