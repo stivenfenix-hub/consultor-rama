@@ -17,11 +17,13 @@ import { ensureColumn } from "./runtime-columns";
  * avisamos, qué le pareció, enlace para activar el plan y oferta de ayuda. Antes
  * a ellos solo les llegaba el aviso de pago.
  *
- * UNA sola vez por usuario, EL MISMO DÍA en que vence (pedido del dueño, 28 nov
- * 2026): se revisa cada hora de 8 a.m. a 7 p.m. en días hábiles; quien vence de
- * noche o en fin de semana lo recibe en la siguiente revisión (hasta 10 días
- * después). El aviso de pago "venció" sale a las 7:00 del día siguiente. No a
- * admins, socios ni a quien pidió no recibir mensajes.
+ * UNA sola vez por usuario, EL MISMO DÍA en que vence, sea el día que sea (pedido
+ * del dueño, 28 nov 2026: también sábados, domingos y festivos). Se revisa cada
+ * hora de 7 a.m. a 10 p.m.; solo quien vence después de las 10 p.m. lo recibe a
+ * las 7 a.m. siguientes (no se escribe de madrugada). Como este mensaje ya trae
+ * el cierre de la prueba, reemplaza el aviso de pago "venció" que iba en el
+ * resumen de las 7:00 (así no le llegan dos mensajes de Manuela). No a admins,
+ * socios ni a quien pidió no recibir mensajes.
  */
 
 export const CAMPANA_VENCIDO_SIN_PROCESOS = "vencidoSinProcesos";
@@ -223,8 +225,6 @@ function ponerCon(texto: string, u: ConProcesos) {
 }
 
 export async function enviarCampanaVencidoSinProcesos() {
-  const { esDiaHabil } = await import("./dias-habiles");
-  if (!esDiaHabil(new Date(Date.now() - 5 * 60 * 60 * 1000))) return { omitido: "día no hábil" };
   await ensureColumn("SiteSetting", "vencidoSinProcesosFecha", "TEXT");
   const { hoyBogota } = await import("./reporte-whatsapp");
   const horaB = new Date().toLocaleString("en-US", { timeZone: "America/Bogota", hour: "2-digit", hour12: false });
@@ -311,6 +311,17 @@ export async function enviarCampanaVencidoSinProcesos() {
       `Vigilamos ${pr}${nv}. Activa tu plan para seguir recibiendo el resumen de las 7:00 a. m.`,
       CAMPANA_VENCIDO_CON_PROCESOS,
     );
+  }
+  // Este mensaje reemplaza el aviso de pago "venció" del resumen de las 7:00.
+  const atendidos = [...elegidos.map((u) => u.id), ...conProcesos.map((u) => u.id)];
+  if (atendidos.length) {
+    await prisma
+      .$executeRawUnsafe(
+        `UPDATE "AvisoWhatsapp" SET "reportadoAt" = now()
+         WHERE tipo = 'vencido' AND "reportadoAt" IS NULL AND "userId" = ANY($1::text[])`,
+        atendidos,
+      )
+      .catch(() => 0);
   }
   // Se marca al final: si algo falla antes, la próxima corrida lo reintenta.
   await prisma.$executeRawUnsafe(`UPDATE "SiteSetting" SET "vencidoSinProcesosFecha" = $1 WHERE id = 'site'`, hoy);
