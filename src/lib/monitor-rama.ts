@@ -1,15 +1,14 @@
 import "server-only";
 import { prisma } from "./db";
 import { ensureColumn } from "./runtime-columns";
-import { sendMail } from "./mailer";
 import { obtenerDetalle, RamaError } from "./rama";
 
 /**
  * Monitor de la Rama Judicial: en cada corrida del cron (cada 5 minutos, día y
  * noche) hace una consulta liviana de un proceso conocido. Si la Rama no
- * responde 3 veces seguidas (~15 min), avisa al root por la campana, push y
- * correo; si sigue caída, recuerda cada 3 horas; cuando vuelve, avisa que se
- * recuperó y cuánto duró la caída.
+ * responde 3 veces seguidas (~15 min), avisa al root por la campana y push
+ * (sin correo, pedido del dueño 29 nov 2026); si sigue caída, recuerda cada 3
+ * horas; cuando vuelve, avisa que se recuperó y cuánto duró la caída.
  */
 
 const FALLAS_PARA_ALERTA = 3;
@@ -108,20 +107,12 @@ function duracion(ms: number) {
 }
 
 async function avisarAdmins(title: string, body: string, tag: string) {
-  const admins = await prisma.user.findMany({ where: { role: "admin" }, select: { id: true, email: true } });
+  const admins = await prisma.user.findMany({ where: { role: "admin" }, select: { id: true } });
   const { sendPushToUsers } = await import("./push");
   await sendPushToUsers(
     admins.map((a) => a.id),
     { title, body, url: "/dashboard/admin", tag },
   ).catch((e) => console.error("[monitor-rama] push", e));
-  for (const a of admins) {
-    await sendMail({
-      to: a.email,
-      subject: title,
-      text: body,
-      html: `<div style="font-family:system-ui,sans-serif"><p style="font-size:15px">${body}</p><p style="color:#777;font-size:13px">Estado en vivo: Panel admin de Estradox.</p></div>`,
-    }).catch((e) => console.error("[monitor-rama] correo", e));
-  }
 }
 
 /** Se llama en cada corrida del cron. */
