@@ -135,6 +135,15 @@ export async function registerAction(
   });
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
+    if (issue?.path[0] === "whatsapp") {
+      const { registrarIntentoWhatsapp } = await import("@/lib/whatsapp-intentos");
+      await registrarIntentoWhatsapp({
+        email: String(formData.get("email") ?? ""),
+        origen: "correo",
+        numero: String(formData.get("whatsapp") ?? ""),
+        error: issue.message,
+      });
+    }
     return {
       error: issue?.message ?? "Datos inválidos",
       field: issue?.path[0] != null ? String(issue.path[0]) : undefined,
@@ -151,8 +160,19 @@ export async function registerAction(
     // Sin verificación de correo: entra de una vez.
     await createSession(nuevo.id);
   } catch (err) {
-    // El único error de cuenta al registrar es el correo ya registrado.
-    if (err instanceof AccountError) return { error: err.message, field: err.field ?? "email" };
+    // Errores de cuenta al registrar: correo o WhatsApp ya registrados.
+    if (err instanceof AccountError) {
+      if (err.field === "whatsapp") {
+        const { registrarIntentoWhatsapp } = await import("@/lib/whatsapp-intentos");
+        await registrarIntentoWhatsapp({
+          email: parsed.data.email,
+          origen: "correo",
+          numero: String(formData.get("whatsapp") ?? ""),
+          error: err.message,
+        });
+      }
+      return { error: err.message, field: err.field ?? "email" };
+    }
     return { error: "No se pudo crear la cuenta. Intenta de nuevo." };
   }
   redirect(homePath("user"));
@@ -716,13 +736,21 @@ export async function completarRegistroAction(
   formData: FormData,
 ): Promise<ActionState> {
   const user = await requireUser();
-  const n = normalizarWhatsapp(String(formData.get("whatsapp") ?? ""));
-  if (!n) return { error: "Ingresa un número de WhatsApp válido (ej. 300 123 4567)." };
+  const crudo = String(formData.get("whatsapp") ?? "");
+  // Cada error queda registrado para el panel (¿error o abandono?).
+  const fallo = async (error: string) => {
+    const { registrarIntentoWhatsapp } = await import("@/lib/whatsapp-intentos");
+    await registrarIntentoWhatsapp({ userId: user.id, email: user.email, origen: "google", numero: crudo, error });
+    return { error };
+  };
+  const n = normalizarWhatsapp(crudo);
+  if (!n) return fallo("Ingresa un número de WhatsApp válido (ej. 300 123 4567).");
   try {
     await setWhatsapp(user.id, n);
   } catch (e) {
-    if (e instanceof AccountError) return { error: e.message };
-    return { error: "No se pudo guardar el número. Intenta de nuevo." };
+    if (e instanceof AccountError) return fallo(e.message);
+    console.error("[completar-registro]", e);
+    return fallo("No se pudo guardar el número. Intenta de nuevo.");
   }
   // Registro con Google: la bienvenida por WhatsApp sale ahora que hay número.
   after(async () => {

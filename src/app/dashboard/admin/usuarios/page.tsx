@@ -10,6 +10,17 @@ import { resumenCargasPorUsuario } from "@/lib/sync";
 import { conteoProcesosPorUsuario } from "@/lib/estados";
 import { suscripcionesDeTodos } from "@/lib/subscription";
 import { ExtendTrialButton } from "../suscripciones/gift-days-button";
+import { resumenIntentosWhatsapp } from "@/lib/whatsapp-intentos";
+
+function fmtHora(d: Date) {
+  return new Date(d).toLocaleString("es-CO", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "America/Bogota",
+  });
+}
 
 function fmt(d: Date | null | undefined) {
   if (!d) return "—";
@@ -53,11 +64,12 @@ export default async function UsuariosAdmin({
   ]);
   const users = pagina.users;
   const ids = users.map((u) => u.id);
-  const [whatsapp, cargas, procesos, desactivados] = await Promise.all([
+  const [whatsapp, cargas, procesos, desactivados, intentosWa] = await Promise.all([
     getWhatsappPorUsuario(ids),
     resumenCargasPorUsuario(ids).catch(() => new Map<string, { cargas: number; conError: number; reintentos: number }>()),
     conteoProcesosPorUsuario(ids).catch(() => new Map<string, number>()),
     idsDesactivados(ids),
+    resumenIntentosWhatsapp().catch(() => ({ intentos: [], sinWhatsapp: [] })),
   ]);
   const sospechas = new Map<string, string[]>();
   for (const u of todos) {
@@ -131,6 +143,80 @@ export default async function UsuariosAdmin({
             </p>
           )}
         </div>
+      )}
+
+      {(intentosWa.intentos.length > 0 || intentosWa.sinWhatsapp.length > 0) && (
+        <details className="card">
+          <summary style={{ cursor: "pointer" }}>
+            <strong>📱 WhatsApp en el registro (últimos 14 días)</strong>{" "}
+            <span className="muted small">
+              {intentosWa.sinWhatsapp.length} sin número · {intentosWa.intentos.length} intento(s) fallido(s)
+            </span>
+          </summary>
+          <p className="muted small">
+            Sin intentos fallidos = abandonó la pantalla del WhatsApp. Con intentos = le salió un error.
+            Los intentos se registran desde el 30 nov 2026.
+          </p>
+          {intentosWa.sinWhatsapp.length > 0 && (
+            <>
+              <h3 style={{ marginBottom: 4 }}>Cuentas sin WhatsApp</h3>
+              <div className="table-wrap">
+                <table className="table">
+                  <tbody>
+                    {intentosWa.sinWhatsapp.map((u) => (
+                      <tr key={u.id}>
+                        <td>{u.nombre ?? "—"}</td>
+                        <td className="muted">{u.email}</td>
+                        <td className="muted">{fmtHora(u.createdAt)}</td>
+                        <td>
+                          {u.intentos > 0 ? (
+                            <span className="badge warn">{u.intentos} error(es)</span>
+                          ) : (
+                            <span className="badge">Abandonó</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+          {intentosWa.intentos.length > 0 && (
+            <>
+              <h3 style={{ marginBottom: 4 }}>Intentos fallidos</h3>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Fecha</th>
+                      <th>Usuario</th>
+                      <th>Escribió</th>
+                      <th>Error</th>
+                      <th>Registro</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {intentosWa.intentos.map((i, k) => (
+                      <tr key={k}>
+                        <td className="muted">{fmtHora(i.at)}</td>
+                        <td>
+                          {i.nombre ?? "—"} <span className="muted small">{i.email ?? ""}</span>
+                        </td>
+                        <td><code>{i.numero || "(vacío)"}</code></td>
+                        <td className="small">{i.error}</td>
+                        <td className="small">
+                          {i.origen === "google" ? "Google" : "Correo"}
+                          {i.resuelto && <span className="muted" style={{ marginLeft: 6 }}>✅ Lo corrigió</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </details>
       )}
 
       <div className="card">
