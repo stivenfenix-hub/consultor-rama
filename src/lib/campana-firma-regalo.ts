@@ -25,9 +25,7 @@ Su primer proceso ya quedó vigilado: cuando haya novedades, a las 7:00 a. m. le
 
 Un dato que le puede servir: en su cuenta también tiene Firma Electrónica, y su primer documento es *gratis*. Usted sube el poder o el contrato, su cliente lo firma desde el celular y usted recibe el PDF sellado (Ley 527 de 1999 y Ley 2213 de 2022).
 
-👉 {enlace}
-
-Si no le interesa, me dice y no le escribo más.`;
+👉 {enlace}`;
 
 export const ASUNTO_CORREO_FIRMA_REGALO = "Su primer documento con firma electrónica es gratis";
 
