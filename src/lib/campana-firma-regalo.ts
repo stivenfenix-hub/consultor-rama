@@ -19,38 +19,44 @@ export const CAMPANA_FIRMA_REGALO = "firmaRegalo";
 const DIAS_MAX = 5;
 const MAX_DIA = 30;
 
-export const TEXTO_WA_FIRMA_REGALO = `Hola, {nombre}. Le escribe Manuela, de Estradox.
+export const TEXTO_WA_FIRMA_REGALO = `Hola, {nombre} 👋 Le escribe Manuela, de Estradox.
 
-Su primer proceso ya quedó vigilado: cuando haya novedades, a las 7:00 a. m. le llega el resumen.
+✅ Su primer proceso ya quedó vigilado: cuando haya novedades, a las 7:00 a. m. le llega el resumen.
 
-Un dato que le puede servir: en su cuenta también tiene Firma Electrónica, y su primer documento es *gratis*. Usted sube el poder o el contrato, su cliente lo firma desde el celular y usted recibe el PDF sellado (Ley 527 de 1999 y Ley 2213 de 2022).
+✍️ Un dato que le puede servir: en su cuenta también tiene Firma Electrónica, y su primer documento es *gratis* 🎁
+
+📄 Usted sube el poder o el contrato, 📱 su cliente lo firma desde el celular y 🔒 usted recibe el PDF sellado (Ley 527 de 1999 y Ley 2213 de 2022).
+
+🚫🏛️ *Ni usted ni su cliente tienen que ir a la notaría: sin gastar en pasajes 🚌 ni perder tiempo en filas ⏳.*
 
 👉 {enlace}`;
 
 export const ASUNTO_CORREO_FIRMA_REGALO = "Su primer documento con firma electrónica es gratis";
 
-export const TEXTO_CORREO_FIRMA_REGALO = `Hola, {nombre}:
+export const TEXTO_CORREO_FIRMA_REGALO = `Hola, {nombre} 👋
 
-Su primer proceso ya está vigilado en Estradox. Cuando haya novedades en la Rama Judicial o en los estados electrónicos, a las 7:00 a. m. le llega el resumen.
+✅ Su primer proceso ya está vigilado en Estradox. Cuando haya novedades en la Rama Judicial o en los estados electrónicos, a las 7:00 a. m. le llega el resumen.
 
-Le cuento de otra herramienta que ya tiene en su cuenta: la **Firma Electrónica**. Su **primer documento es gratis**.
+✍️ Le cuento de otra herramienta que ya tiene en su cuenta: la **Firma Electrónica**. Su **primer documento es gratis** 🎁
 
-Así se ve un poder firmado con Estradox y su certificado de auditoría:
+🚫🏛️ **Ni usted ni su cliente tienen que ir a la notaría: sin gastar en pasajes 🚌 ni perder tiempo en filas ⏳.**
+
+👇 Así se ve un poder firmado con Estradox y su certificado de auditoría:
 
 {imagen}
 
 Así funciona:
-1. Usted sube el PDF o Word (o usa una plantilla) y marca dónde firma su cliente.
-2. Al cliente le llega un enlace por WhatsApp o correo. Valida su identidad con el nivel que usted elija, desde un código hasta código, foto de la cédula y reconocimiento facial, y firma con el dedo.
-3. Usted recibe el **PDF sellado** con fecha, hora y certificado de trazabilidad.
+1️⃣ 📄 Usted sube el PDF o Word (o usa una plantilla) y marca dónde firma su cliente.
+2️⃣ 📱 Al cliente le llega un enlace por WhatsApp o correo. Valida su identidad con el nivel que usted elija, desde un código hasta código, foto de la cédula y reconocimiento facial, y firma con el dedo.
+3️⃣ 🔒 Usted recibe el **PDF sellado** con fecha, hora y certificado de trazabilidad.
 
-Sirve, por ejemplo, para poderes especiales, contratos de honorarios y pagarés, con respaldo en la Ley 527 de 1999 y la Ley 2213 de 2022.
+⚖️ Sirve, por ejemplo, para poderes especiales, contratos de honorarios y pagarés, con respaldo en la Ley 527 de 1999 y la Ley 2213 de 2022.
 
-**No sirve** para poderes generales, escrituras ni testamentos.
+⚠️ **No sirve** para poderes generales, escrituras ni testamentos.
 
 {boton}
 
-Después del primero, cada documento cuesta desde $4.900 COP.
+💡 Después del primero, cada documento cuesta desde $4.900 COP.
 
 Manuela, de Estradox`;
 
