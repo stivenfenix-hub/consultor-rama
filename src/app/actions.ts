@@ -76,6 +76,7 @@ import { registrarConsentimientoInicial, setOfertas, usuariosParaAvisos } from "
 import {
   analizarRadicados,
   MAX_RADICADOS_POR_ENVIO,
+  MAX_RADICADOS_POR_ENVIO_ROOT,
   passwordSchema,
   registerSchema,
 } from "@/lib/validation";
@@ -489,14 +490,16 @@ export async function agregarProcesosAUsuarioAction(
         : "Ingresa uno o más radicados de 23 dígitos (separados por coma, espacio o línea).",
     };
   }
-  if (validos.length > MAX_RADICADOS_POR_ENVIO) {
-    return { error: `Máximo ${MAX_RADICADOS_POR_ENVIO} por vez (pegaste ${validos.length}). Agrégalos en tandas.` };
+  if (validos.length > MAX_RADICADOS_POR_ENVIO_ROOT) {
+    return { error: `Máximo ${MAX_RADICADOS_POR_ENVIO_ROOT} por vez (pegaste ${validos.length}). Agrégalos en tandas.` };
   }
+  // Misma fila de cargas que todos (uno cada 20 s en la plataforma): no acelera la Rama.
   await iniciarCargaProcesos(userId, validos, invalidos);
   revalidatePath(`/dashboard/admin/usuarios/${userId}`);
   return {
     ok:
-      `Cargando ${validos.length} radicado(s) en su cuenta. Al terminar le llega la notificación; ` +
+      `Cargando ${validos.length} radicado(s) en su cuenta, de a uno cada 20 s respetando la fila ` +
+      `(unos ${Math.max(1, Math.ceil((validos.length * 20) / 60))} min). Al terminar le llega la notificación; ` +
       `el resultado queda abajo en «Cargas».` +
       (invalidos.length ? ` No válidos (no se agregaron): ${invalidos.join(", ")}.` : ""),
   };

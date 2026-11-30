@@ -10,7 +10,7 @@ import { StatTile } from "@/components/charts";
 import { Interruptor } from "./sin-limite";
 import { RevisarEstadosAhora } from "./revisar-estados";
 import { AgregarRadicados } from "./agregar-radicados";
-import { MAX_RADICADOS_POR_ENVIO } from "@/lib/validation";
+import { MAX_RADICADOS_POR_ENVIO_ROOT } from "@/lib/validation";
 import { estadosActivo, hallazgosDelUsuario, totalHallazgos, vigiladosDelUsuario } from "@/lib/estados";
 import { Paginador, POR_PAGINA, paginaDe } from "@/components/paginador";
 import { explicacionCorta, separarEstados } from "@/lib/textos-estados";
@@ -116,7 +116,7 @@ export default async function CargasUsuario({
           <AgregarRadicados
             userId={userId}
             nombre={user.firstName || user.email}
-            max={MAX_RADICADOS_POR_ENVIO}
+            max={MAX_RADICADOS_POR_ENVIO_ROOT}
           />
         </div>
       )}

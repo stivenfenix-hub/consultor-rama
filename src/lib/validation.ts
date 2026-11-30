@@ -32,6 +32,13 @@ export const registerSchema = z.object({
 /** Cada radicado tarda varios segundos en la Rama: más que esto se vuelve una espera eterna. */
 export const MAX_RADICADOS_POR_ENVIO = 5;
 
+/**
+ * El root, cuando carga radicados por un usuario, puede pegar hasta 50 de una vez
+ * (30 nov 2026). No va más rápido: cada radicado espera su turno en la fila de
+ * cargas de toda la plataforma (uno cada 20 s), así que 50 tardan unos 17 min.
+ */
+export const MAX_RADICADOS_POR_ENVIO_ROOT = 50;
+
 /** Radicados de 23 dígitos (sin repetir) separados por coma, espacio, punto y coma o salto. */
 export function parseRadicados(input: string): string[] {
   return analizarRadicados(input).validos;

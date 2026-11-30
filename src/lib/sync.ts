@@ -328,7 +328,9 @@ export async function cargasPendientesDeVer(userId: string): Promise<CargaProces
   await prisma.$executeRawUnsafe(
     `UPDATE "CargaProcesos" SET estado = 'listo',
        error = 'La carga se interrumpió. Revisa tu lista y vuelve a agregar los que falten.'
-     WHERE "userId" = $1 AND estado = 'cargando' AND "createdAt" < now() - interval '15 minutes'`,
+     WHERE "userId" = $1 AND estado = 'cargando'
+       -- Las cargas del root pueden tener 50 radicados a 20 s cada uno: el margen crece con el total.
+       AND "createdAt" < now() - make_interval(secs => 900 + total * 40)`,
     userId,
   );
   const cargas = await prisma.$queryRawUnsafe<CargaProcesos[]>(

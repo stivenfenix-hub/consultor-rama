@@ -21,7 +21,8 @@ export function AgregarRadicados({ userId, nombre, max }: { userId: string; nomb
       />
       <div className="muted small" style={{ marginTop: 4 }}>
         Radicados de 23 dígitos, máximo {max} por vez. Se cargan en su cuenta como si los agregara él: ve el avance
-        en Procesos y le llega la notificación al terminar.
+        en Procesos y le llega la notificación al terminar. Van de a uno cada 20 s en la fila de toda la plataforma
+        (50 tardan unos 17 min) para que la Rama no nos bloquee.
       </div>
       <button className="btn" type="submit" disabled={pending} style={{ marginTop: 10 }}>
         {pending ? "Enviando…" : "Agregar a su cuenta"}
