@@ -89,9 +89,16 @@ export default async function UsuariosAdmin({
         </Link>
       </div>
 
-      <section className="stat-grid" style={{ gridTemplateColumns: "repeat(2, 1fr)" }}>
+      <section className="stat-grid" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
         <StatTile label="Total" value={todos.length} />
         <StatTile label="Activos (30 días)" value={activos} accent="var(--green)" />
+        {/* Porcentaje de usuarios con membresía pagada sobre el total (30 nov 2026). */}
+        <StatTile
+          label="Con membresía"
+          value={`${todos.length ? ((idsDe("activa").length / todos.length) * 100).toLocaleString("es-CO", { maximumFractionDigits: 1 }) : 0} %`}
+          hint={`${idsDe("activa").length} de ${todos.length}`}
+          accent="var(--accent)"
+        />
       </section>
 
       {sospechosos.length > 0 && (
