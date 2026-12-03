@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { destinatariosFirma, encolarCorreosFirma, personalizar } from "@/lib/campanas";
+import { destinatariosFirma, encolarCorreosFirma, enlaceImagen, leerImagenCampana, personalizar } from "@/lib/campanas";
 
 type Resultado = { ok?: string; error?: string };
 
@@ -13,7 +13,7 @@ export async function enviarCampanaFirmaAction(
   ids: string[],
   canales: { whatsapp: boolean; correo: boolean; notificacion?: boolean },
   textos: { whatsapp: string; asunto: string; correo: string; notiTitulo?: string; notiCuerpo?: string },
-  adjuntoIn: { id: string; nombre: string } | null = null,
+  imagenId: string | null = null,
 ): Promise<Resultado> {
   await requireAdmin();
   if (!canales.whatsapp && !canales.correo && !canales.notificacion) {
@@ -28,13 +28,9 @@ export async function enviarCampanaFirmaAction(
   const cuerpo = String(textos.correo ?? "").trim().slice(0, 12000);
   if (canales.whatsapp && wa.length < 20) return { error: "Escribe el mensaje de WhatsApp." };
   if (canales.correo && (asunto.length < 5 || cuerpo.length < 20)) return { error: "Escribe el asunto y el correo." };
-  // PDF adjunto (opcional): debe existir (lo sube /api/admin/campana-adjunto).
-  const { enlaceAdjunto, esIdAdjunto, leerAdjuntoCampana } = await import("@/lib/campanas");
-  const adjunto =
-    adjuntoIn && esIdAdjunto(String(adjuntoIn.id))
-      ? { id: String(adjuntoIn.id), nombre: String(adjuntoIn.nombre ?? "").trim().slice(0, 120) || "documento.pdf" }
-      : null;
-  if (adjunto && !(await leerAdjuntoCampana(adjunto.id))) return { error: "El PDF adjunto ya no está: vuelve a subirlo." };
+  // Imagen (opcional): debe existir (la sube /api/admin/campana-adjunto).
+  if (imagenId && !(await leerImagenCampana(String(imagenId)))) return { error: "La imagen ya no está: vuelve a subirla." };
+  const imagen = imagenId ? enlaceImagen(String(imagenId)) : null;
 
   // Solo a quienes siguen cumpliendo: 1 proceso o más y ninguna firma enviada.
   const { lista } = await destinatariosFirma();
@@ -53,7 +49,7 @@ export async function enviarCampanaFirmaAction(
     if (!comercial?.numero) return { error: "El WhatsApp comercial no está vinculado." };
     const conNumero = usuarios.filter((u) => (u.whatsapp ?? "").replace(/\D/g, "").length >= 10);
     const n = await encolarWhatsapp(
-      conNumero.map((u) => ({ userId: u.id, tipo: "campana", telefono: u.whatsapp!, mensaje: personalizar(wa, u), adjuntoUrl: adjunto ? enlaceAdjunto(adjunto.id) : null, adjuntoNombre: adjunto?.nombre ?? null })),
+      conNumero.map((u) => ({ userId: u.id, tipo: "campana", telefono: u.whatsapp!, mensaje: personalizar(wa, u), adjuntoUrl: imagen, adjuntoNombre: imagen ? "campana.jpg" : null })),
     );
     partes.push(
       `${n} WhatsApp en cola (salen despacio por el comercial, máximo ${comercial.maxDia} al día)` +
@@ -61,7 +57,7 @@ export async function enviarCampanaFirmaAction(
     );
   }
   if (canales.correo) {
-    const n = await encolarCorreosFirma(usuarios, asunto, cuerpo, adjunto);
+    const n = await encolarCorreosFirma(usuarios, asunto, cuerpo, imagen);
     partes.push(
       `${n} correo(s) en cola (salen de a 1 o 2 cada 5 minutos, de 8 a.m. a 7 p.m.)` +
         (usuarios.length - n ? `; ${usuarios.length - n} ya lo tenían` : ""),
@@ -87,5 +83,5 @@ export async function enviarCampanaFirmaAction(
   }
   revalidatePath("/dashboard/admin/campanas");
   revalidatePath("/dashboard/admin/whatsapp");
-  return { ok: partes.join(". ") + "." + (adjunto && (canales.whatsapp || canales.correo) ? " Con el PDF adjunto." : "") };
+  return { ok: partes.join(". ") + "." + (imagen && (canales.whatsapp || canales.correo) ? " Con la imagen." : "") };
 }

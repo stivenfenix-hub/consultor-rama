@@ -29,26 +29,26 @@ export function CampanaFirma({ usuarios, plantillas, waVinculado }: { usuarios: 
   const [confirmando, setConfirmando] = useState(false);
   const [resultado, setResultado] = useState<{ ok?: string; error?: string } | null>(null);
   const [pending, start] = useTransition();
-  // PDF que acompaña la campaña (correo y WhatsApp). Se sube apenas se elige.
-  const [adjunto, setAdjunto] = useState<{ id: string; nombre: string; bytes: number } | null>(null);
+  // Imagen que acompaña la campaña (correo y WhatsApp): su id. Se sube apenas se elige.
+  const [imagen, setImagen] = useState<string | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const [errorAdjunto, setErrorAdjunto] = useState<string | null>(null);
 
-  async function subirPdf(archivo: File | undefined) {
+  async function subirImagen(archivo: File | undefined) {
     setErrorAdjunto(null);
     setConfirmando(false);
     if (!archivo) return;
-    if (archivo.size > 5 * 1024 * 1024) return setErrorAdjunto("El PDF pesa más de 5 MB.");
+    if (archivo.size > 10 * 1024 * 1024) return setErrorAdjunto("La imagen pesa más de 10 MB.");
     setSubiendo(true);
     try {
       const fd = new FormData();
       fd.append("archivo", archivo);
       const r = await fetch("/api/admin/campana-adjunto", { method: "POST", body: fd });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) return setErrorAdjunto(j.error ?? "No se pudo subir el PDF.");
-      setAdjunto({ id: j.id, nombre: j.nombre, bytes: j.bytes });
+      if (!r.ok) return setErrorAdjunto(j.error ?? "No se pudo subir la imagen.");
+      setImagen(j.id);
     } catch {
-      setErrorAdjunto("No se pudo subir el PDF. Revisa la conexión.");
+      setErrorAdjunto("No se pudo subir la imagen. Revisa la conexión.");
     } finally {
       setSubiendo(false);
     }
@@ -161,8 +161,13 @@ export function CampanaFirma({ usuarios, plantillas, waVinculado }: { usuarios: 
             <textarea rows={16} value={textos.whatsapp} onChange={(e) => editar({ whatsapp: e.target.value })} />
             <div className="campana-previa wa">
               <div className="muted small" style={{ marginBottom: 6 }}>Así le llega a {ejemplo?.nombre ?? "el abogado"}:</div>
-              <div className="campana-burbuja">{previa(textos.whatsapp)}</div>
-              {adjunto && <div className="campana-burbuja" style={{ marginTop: 6 }}>📄 <b>{adjunto.nombre}</b></div>}
+              <div className="campana-burbuja">
+                {imagen && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={`/campanas/${imagen}.jpg`} alt="" style={{ display: "block", width: "100%", borderRadius: 6, marginBottom: 8 }} />
+                )}
+                {previa(textos.whatsapp)}
+              </div>
             </div>
           </div>
         ) : (
@@ -189,23 +194,22 @@ export function CampanaFirma({ usuarios, plantillas, waVinculado }: { usuarios: 
           </a>
         </div>
         <div className="row wrap" style={{ gap: 10, alignItems: "center", marginTop: 12 }}>
-          <span className="small"><b>📎 PDF adjunto</b> (opcional, máx. 5 MB):</span>
-          {adjunto ? (
+          <span className="small"><b>🖼️ Imagen</b> (opcional, JPG, PNG o WebP, máx. 10 MB):</span>
+          {imagen ? (
             <>
-              <span className="small">
-                📄 {adjunto.nombre} · {(adjunto.bytes / 1024 / 1024).toFixed(1)} MB
-              </span>
-              <button type="button" className="btn small secondary" onClick={() => { setAdjunto(null); setConfirmando(false); }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/campanas/${imagen}.jpg`} alt="Imagen de la campaña" style={{ height: 64, borderRadius: 6 }} />
+              <button type="button" className="btn small secondary" onClick={() => { setImagen(null); setConfirmando(false); }}>
                 Quitar
               </button>
             </>
           ) : (
             <input
               type="file"
-              accept="application/pdf,.pdf"
+              accept="image/jpeg,image/png,image/webp"
               disabled={subiendo}
               onChange={(e) => {
-                void subirPdf(e.target.files?.[0]);
+                void subirImagen(e.target.files?.[0]);
                 e.target.value = "";
               }}
             />
@@ -213,9 +217,9 @@ export function CampanaFirma({ usuarios, plantillas, waVinculado }: { usuarios: 
           {subiendo && <span className="small muted">Subiendo…</span>}
           {errorAdjunto && <span className="small error">{errorAdjunto}</span>}
         </div>
-        {adjunto && (
+        {imagen && (
           <p className="muted small" style={{ margin: "6px 0 0" }}>
-            Va adjunto en el correo y, en WhatsApp, como documento justo después del mensaje.
+            En WhatsApp llega como foto con el mensaje debajo. En el correo se ve dentro del texto, antes del botón (o donde escriba <code>{"{imagen}"}</code>).
           </p>
         )}
       </div>
@@ -307,7 +311,7 @@ export function CampanaFirma({ usuarios, plantillas, waVinculado }: { usuarios: 
               return;
             }
             start(async () => {
-              setResultado(await enviarCampanaFirmaAction([...elegidos], canales, textos, adjunto ? { id: adjunto.id, nombre: adjunto.nombre } : null));
+              setResultado(await enviarCampanaFirmaAction([...elegidos], canales, textos, imagen));
               setConfirmando(false);
               setElegidos(new Set());
             });

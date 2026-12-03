@@ -93,10 +93,12 @@ export function personalizar(texto: string, u: { firstName: string | null; lastN
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** Texto del correo → HTML sencillo: párrafos, **negrilla**, {boton} y enlaces. */
-export function correoHtml(texto: string) {
+export function correoHtml(texto: string, imagen?: string | null) {
   const parrafos = texto.split(/\n{2,}/).map((p) => {
     if (p.trim() === "{imagen}") {
-      return `<p style="margin:18px 0"><a href="${IMAGEN_EJEMPLO_FIRMA}"><img src="${IMAGEN_EJEMPLO_FIRMA}" width="580" alt="Ejemplo: poder firmado electrónicamente y su certificado de auditoría" style="display:block;width:100%;max-width:580px;height:auto;border:1px solid #ddd6fe;border-radius:8px"></a></p>`;
+      const src = imagen ?? IMAGEN_EJEMPLO_FIRMA;
+      const alt = imagen ? "Estradox" : "Ejemplo: poder firmado electrónicamente y su certificado de auditoría";
+      return `<p style="margin:18px 0"><a href="${src}"><img src="${src}" width="580" alt="${alt}" style="display:block;width:100%;max-width:580px;height:auto;border:1px solid #ddd6fe;border-radius:8px"></a></p>`;
     }
     if (p.trim() === "{boton}") {
       return `<p style="text-align:center;margin:26px 0"><a href="${ENLACE_FIRMAS}" style="display:inline-block;background:#7c3aed;color:#fff;text-decoration:none;font-weight:700;padding:14px 26px;border-radius:10px;font-size:16px">${BOTON_CORREO}</a></p>`;
@@ -120,12 +122,12 @@ export function correoHtml(texto: string) {
     </div>`;
 }
 
-export function correoTexto(texto: string) {
+export function correoTexto(texto: string, imagen?: string | null) {
   return texto
     .replace(/\*\*(.+?)\*\*/g, "$1")
     .replace("{boton}", `${BOTON_CORREO} ${ENLACE_FIRMAS}`)
     .replace(/\{boton:(.+?)\|(https?:\/\/\S+?)\}/g, "$1: $2")
-    .replace("{imagen}", `Vea el ejemplo: ${IMAGEN_EJEMPLO_FIRMA}`);
+    .replace("{imagen}", imagen ? `Vea la imagen: ${imagen}` : `Vea el ejemplo: ${IMAGEN_EJEMPLO_FIRMA}`);
 }
 
 // ---------- Cola de correos ----------
@@ -159,27 +161,39 @@ export const asegurarCola = () =>
     throw e;
   }));
 
-// ---------- PDF adjunto ----------
+// ---------- Imagen de la campaña ----------
 
-/** Máximo del PDF adjunto (el SMTP y WhatsApp lo aceptan sin problema). */
-export const ADJUNTO_MAX_BYTES = 5 * 1024 * 1024;
-export type AdjuntoCampana = { id: string; nombre: string };
+/** Máximo de la imagen que se sube (luego se guarda más liviana). */
+export const IMAGEN_MAX_BYTES = 10 * 1024 * 1024;
 
 /**
- * Guarda el PDF que acompaña la campaña en el disco de Hostinger (la misma carpeta
- * persistente de los PDF de firmas), no en Supabase: el correo lo adjunta desde
- * ahí y el servicio de WhatsApp lo descarga una vez por su enlace.
+ * Guarda la imagen que acompaña la campaña en el disco de Hostinger (la misma carpeta
+ * persistente de los PDF de firmas), no en Supabase. Siempre queda en JPG y de máximo
+ * 1600 px, para que abra rápido en el celular y en el correo.
  */
-export async function guardarAdjuntoCampana(nombre: string, datos: Buffer): Promise<AdjuntoCampana> {
+export async function guardarImagenCampana(datos: Buffer): Promise<string> {
+  const { default: sharp } = await import("sharp");
+  const jpg = await sharp(datos)
+    .rotate()
+    .resize(1600, 1600, { fit: "inside", withoutEnlargement: true })
+    .flatten({ background: "#ffffff" })
+    .jpeg({ quality: 85 })
+    .toBuffer();
   const id = randomUUID();
-  await guardarArchivo(`${id}/campana.pdf`, datos);
-  const limpio = (nombre.replace(/[\\/:*?"<>|]+/g, " ").trim() || "documento").slice(0, 120);
-  return { id, nombre: /\.pdf$/i.test(limpio) ? limpio : `${limpio}.pdf` };
+  await guardarArchivo(`${id}/campana.jpg`, jpg);
+  return id;
 }
+
+export async function leerImagenCampana(id: string): Promise<Buffer | null> {
+  return esIdAdjunto(id) ? leerArchivo(`${id}/campana.jpg`).catch(() => null) : null;
+}
+
+/** Enlace público de la imagen: el servicio de WhatsApp manda como foto lo que esté en /campanas/*.jpg. */
+export const enlaceImagen = (id: string) => `${APP_URL}/campanas/${id}.jpg`;
 
 export const esIdAdjunto = (id: string) => /^[a-f0-9-]{36}$/.test(id);
 
-/** Lee el PDF del disco (queda en memoria después de la primera vez). */
+/** PDF de las campañas anteriores al 3 dic 2026 (hoy van con imagen). Lo lee del disco (queda en memoria después de la primera vez). */
 const enMemoria = new Map<string, Buffer>();
 export async function leerAdjuntoCampana(id: string): Promise<Buffer | null> {
   if (!esIdAdjunto(id)) return null;
@@ -192,9 +206,6 @@ export async function leerAdjuntoCampana(id: string): Promise<Buffer | null> {
   }
   return datos;
 }
-
-/** Enlace del PDF para el servicio de WhatsApp (el id es aleatorio, imposible de adivinar). */
-export const enlaceAdjunto = (id: string) => `${APP_URL}/api/campana-adjunto/${id}`;
 
 const horaBogota = () => {
   const p = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Bogota", hour: "numeric", hour12: false }).formatToParts(new Date());
@@ -328,29 +339,36 @@ export async function resumenCorreos() {
   return { pendientes: por.pendiente ?? 0, enviados: por.enviado ?? 0, fallidos: por.fallido ?? 0, hoy: Number(hoy?.n ?? 0) };
 }
 
+/** Pone la imagen en el correo: donde diga {imagen}; si no, antes del botón o al final. */
+function conImagen(cuerpo: string) {
+  const parrafos = cuerpo.split(/\n{2,}/);
+  if (parrafos.some((p) => p.trim() === "{imagen}")) return cuerpo;
+  const boton = parrafos.findIndex((p) => p.trim() === "{boton}");
+  parrafos.splice(boton < 0 ? parrafos.length : boton, 0, "{imagen}");
+  return parrafos.join("\n\n");
+}
+
 /** Deja en cola los correos de la campaña (sin repetir a quien ya lo tiene pendiente o enviado). */
 export async function encolarCorreosFirma(
   usuarios: { id: string; email: string; firstName: string | null; lastName: string | null; name: string | null }[],
   asunto: string,
   cuerpo: string,
-  adjunto: AdjuntoCampana | null = null,
+  imagen: string | null = null,
 ): Promise<number> {
   await asegurarCola();
   let n = 0;
   for (const u of usuarios) {
-    const texto = personalizar(cuerpo, u);
+    const texto = personalizar(imagen ? conImagen(cuerpo) : cuerpo, u);
     n += await prisma.$executeRawUnsafe(
-      `INSERT INTO "CorreoCola" (campana, "userId", para, asunto, html, texto, adjunto, "adjuntoNombre")
-       SELECT $1, $2, $3, $4, $5, $6, $7, $8
+      `INSERT INTO "CorreoCola" (campana, "userId", para, asunto, html, texto)
+       SELECT $1, $2, $3, $4, $5, $6
        WHERE NOT EXISTS (SELECT 1 FROM "CorreoCola" WHERE campana = $1 AND "userId" = $2 AND estado IN ('pendiente', 'enviando', 'enviado'))`,
       CAMPANA_FIRMA,
       u.id,
       u.email,
       personalizar(asunto, u),
-      correoHtml(texto),
-      correoTexto(texto),
-      adjunto?.id ?? null,
-      adjunto?.nombre ?? null,
+      correoHtml(texto, imagen),
+      correoTexto(texto, imagen),
     );
   }
   return n;
