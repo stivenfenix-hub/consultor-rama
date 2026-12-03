@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { BotonConfirmar } from "@/components/boton-confirmar";
 import { Icon } from "@/components/icon";
 import { eliminarBorradorAction, recordarAction } from "./actions";
 
@@ -39,25 +40,15 @@ export function Recordar({ id }: { id: string }) {
   );
 }
 
-export function EliminarBorrador({ id }: { id: string }) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
+export function EliminarBorrador({ id, conPago }: { id: string; conPago: boolean }) {
   return (
-    <button
-      type="button"
-      className="btn secondary small"
-      disabled={pending}
-      onClick={() => {
-        if (!confirm("¿Eliminar este borrador? No se ha enviado a nadie.")) return;
-        start(async () => {
-          const r = await eliminarBorradorAction(id);
-          if (r.error) alert(r.error);
-          else router.push("/dashboard/firmas");
-        });
-      }}
-    >
-      {pending ? "Eliminando…" : "Eliminar borrador"}
-    </button>
+    <BotonConfirmar
+      peligro
+      texto="Eliminar"
+      pregunta={`El borrador se borra y no se puede recuperar.${conPago ? " Si ya abriste el enlace de pago, no lo pagues." : ""}`}
+      confirmar="Sí, eliminar"
+      accion={() => eliminarBorradorAction(id)}
+    />
   );
 }
 

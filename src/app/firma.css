@@ -330,6 +330,18 @@ i.nav-nuevo {
   gap: 16px;
   align-items: center;
 }
+/* Borrador: la fila y, al lado, su botón de eliminar. */
+.firma-borrador {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.firma-borrador > .case {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
 .firma-fila-info {
   flex: 1;
   min-width: 0;
@@ -776,6 +788,14 @@ input.firmar-codigo {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
+  }
+  .firma-borrador {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+  .firma-borrador > .case {
+    flex: none;
+    width: 100%;
   }
   .firma-progreso {
     flex: none;

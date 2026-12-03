@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { ESTADOS_DOC, PRECIOS_FIRMA, listarDocumentos, type EstadoDocumento } from "@/lib/firmas";
 import { cotizar } from "@/lib/firma-cobro";
 import { RegaloPrimeraFirma } from "./regalo";
+import { EliminarBorrador } from "./piezas";
 import { GuiaFirma } from "./guia/guia";
 import { Paginador, POR_PAGINA, paginaDe } from "@/components/paginador";
 
@@ -120,7 +121,7 @@ export default async function Firmas({
               <div className="firma-lista">
                 {docs.map((d) => {
                   const pct = d.firmantes ? Math.round((d.firmados / d.firmantes) * 100) : 0;
-                  return (
+                  const fila = (
                     <Link
                       prefetch={false}
                       key={d.id}
@@ -163,6 +164,13 @@ export default async function Firmas({
                         )}
                       </div>
                     </Link>
+                  );
+                  if (d.estado !== "DRAFT") return fila;
+                  return (
+                    <div key={d.id} className="firma-borrador">
+                      {fila}
+                      <EliminarBorrador id={d.id} conPago={!!d.pagoId} />
+                    </div>
                   );
                 })}
               </div>

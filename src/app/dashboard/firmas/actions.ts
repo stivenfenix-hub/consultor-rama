@@ -150,6 +150,26 @@ export async function recordarAction(id: string): Promise<Resultado> {
 
 export async function eliminarBorradorAction(id: string): Promise<Resultado> {
   const user = await requireUser();
+  const doc = await documentoDe(user.id, id);
+  if (!doc) return { error: "Ese borrador ya no existe." };
+  if (doc.estado === "DRAFT" && doc.pagoId) {
+    // Puede haberlo pagado sin que Bold lo haya confirmado aún: se revisa antes de
+    // borrar (si está pago, confirmarPago lo envía y deja de ser borrador).
+    const { pagosPendientesDeFirma } = await import("@/lib/firma-cobro");
+    const { confirmarPago } = await import("@/lib/subscription");
+    try {
+      for (const p of await pagosPendientesDeFirma(doc.id)) {
+        if (p.status !== "PAID" && !p.id.startsWith("DEV_")) await confirmarPago(p.id);
+      }
+    } catch (e) {
+      console.error("[firma] revisar pago antes de eliminar", e);
+      return { error: "No pudimos revisar el pago de este documento. Intenta de nuevo en un momento." };
+    }
+    if ((await pagosPendientesDeFirma(doc.id)).some((p) => p.status === "PAID" || p.status === "PROCESSING")) {
+      revalidatePath("/dashboard/firmas");
+      return { error: "Este documento tiene un pago hecho o en proceso: no se puede eliminar." };
+    }
+  }
   const n = await eliminarBorrador(user.id, id);
   revalidatePath("/dashboard/firmas");
   return n ? { ok: "Borrador eliminado." } : { error: "Solo se pueden eliminar borradores." };
