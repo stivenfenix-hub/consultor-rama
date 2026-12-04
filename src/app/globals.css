@@ -2391,3 +2391,25 @@ html[data-tema="claro"] .logo-dia {
   color: var(--muted);
   margin-bottom: -4px;
 }
+
+/* Aviso: la página quedó de una versión anterior (components/version-nueva.tsx). */
+.version-nueva {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1100;
+  width: min(560px, calc(100vw - 24px));
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--amber);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+.version-nueva > div {
+  flex: 1;
+}

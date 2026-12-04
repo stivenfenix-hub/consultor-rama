@@ -3,6 +3,7 @@ import { getSiteSettings } from "@/lib/settings";
 import { LOGOS } from "@/lib/marca";
 import { IosInstallBubble } from "@/components/ios-install-bubble";
 import { MetaPixel } from "@/components/meta-pixel";
+import { VersionNueva } from "@/components/version-nueva";
 import { getCurrentUser } from "@/lib/auth";
 import { coincidenciasPixel } from "@/lib/meta-registro";
 import "./globals.css";
@@ -67,6 +68,7 @@ export default async function RootLayout({
       </head>
       <body>
         {children}
+        <VersionNueva />
         <IosInstallBubble />
         <MetaPixel am={am} />
       </body>
