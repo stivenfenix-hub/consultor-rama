@@ -60,6 +60,16 @@ async function handle(req: NextRequest) {
       console.error("[estados] avisos de bloqueo", e);
     }
   });
+  // Procesos ante la SIC: lee sus estados y fijaciones en lista (cada media hora, días hábiles).
+  after(async () => {
+    try {
+      const { revisarSic } = await import("@/lib/sic");
+      const r = await revisarSic();
+      if (r?.nuevas) console.log("[sic] publicaciones nuevas", r.nuevas);
+    } catch (e) {
+      console.error("[sic]", e);
+    }
+  });
   // Estados electrónicos: los revisa el VPS (estados-worker), no Hostinger.
   return NextResponse.json({ ok: true, mensaje: "Corrida iniciada en segundo plano." }, { status: 202 });
 }

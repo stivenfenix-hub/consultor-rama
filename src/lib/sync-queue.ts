@@ -534,12 +534,22 @@ export async function enviarResumenesPendientes(presupuestoMs = 200_000) {
   const estadosDe = new Map<string, typeof estadosPend>();
   // Cuentas desactivadas: no se les avisa (el VPS de estados puede seguir hallándolos).
   const { idsDesactivados } = await import("./cuenta-desactivada");
-  const desactivados = await idsDesactivados(estadosPend.map((e) => e.userId));
+  // Procesos ante la SIC por avisar: también van en el mismo mensaje.
+  const { sicPorAvisar, marcarSicAvisado } = await import("./sic");
+  const sicPend = await sicPorAvisar().catch((e) => {
+    console.error("[resumen] sic", e);
+    return [];
+  });
+  const desactivados = await idsDesactivados([...estadosPend, ...sicPend].map((e) => e.userId));
+  const sicDe = new Map<string, typeof sicPend>();
+  for (const s of sicPend) {
+    if (!desactivados.has(s.userId)) sicDe.set(s.userId, [...(sicDe.get(s.userId) ?? []), s]);
+  }
   for (const e of estadosPend) {
     if (desactivados.has(e.userId)) continue;
     estadosDe.set(e.userId, [...(estadosDe.get(e.userId) ?? []), e]);
   }
-  const usuarios = [...new Set([...porUsuario.keys(), ...estadosDe.keys()])];
+  const usuarios = [...new Set([...porUsuario.keys(), ...estadosDe.keys(), ...sicDe.keys()])];
   const soloEstados = usuarios.filter((u) => !porUsuario.has(u));
   const contacto = new Map<string, { email: string; name: string | null }>();
   for (const [u, l] of porUsuario) contacto.set(u, { email: l[0].email, name: l[0].name });
@@ -553,12 +563,13 @@ export async function enviarResumenesPendientes(presupuestoMs = 200_000) {
     if (Date.now() - inicio > presupuestoMs) break; // sigue en la próxima corrida
     const lista = porUsuario.get(userId) ?? [];
     const estados = estadosDe.get(userId) ?? [];
+    const sic = sicDe.get(userId) ?? [];
     const c = contacto.get(userId);
     if (!c) continue;
     // Lo que el abogado ya vio en la app no se le vuelve a avisar.
     const sinVer = lista.filter((f) => !f.seenAt);
     try {
-      if (sinVer.length > 0 || estados.length > 0) {
+      if (sinVer.length > 0 || estados.length > 0 || sic.length > 0) {
         const porCaso = new Map<string, { radicado: string; caseId: string; nuevas: RamaActuacion[] }>();
         for (const f of sinVer) {
           const caso = porCaso.get(f.caseId) ?? { radicado: f.radicado, caseId: f.caseId, nuevas: [] };
@@ -571,16 +582,17 @@ export async function enviarResumenesPendientes(presupuestoMs = 200_000) {
           porCaso.set(f.caseId, caso);
         }
         const casos = [...porCaso.values()];
-        await enviarResumen(c.email, c.name, casos, estados);
-        await registrarAvisoWhatsapp(userId, "actuaciones", textoActuaciones(casos, estados));
+        await enviarResumen(c.email, c.name, casos, estados, sic);
+        await registrarAvisoWhatsapp(userId, "actuaciones", textoActuaciones(casos, estados, sic));
         const partes = [
           sinVer.length ? `${sinVer.length} actuación(es) nueva(s) en ${casos.length} de tus procesos` : "",
           estados.length ? `${estados.length} estado(s) electrónico(s) con tus radicados` : "",
+          sic.length ? `${sic.length} novedad(es) en la SIC` : "",
         ].filter(Boolean);
         await sendPushToUser(userId, {
-          title: sinVer.length ? "Actuaciones nuevas" : "📋 Tus procesos salieron en estado",
+          title: sinVer.length ? "Actuaciones nuevas" : estados.length ? "📋 Tus procesos salieron en estado" : "📋 Novedades en la SIC",
           body: `Tienes ${partes.join(" y ")}.`,
-          url: sinVer.length ? "/dashboard" : "/dashboard/estados",
+          url: sinVer.length ? "/dashboard" : estados.length ? "/dashboard/estados" : "/dashboard/sic",
           tag: "actuaciones",
         }).catch(() => {});
         enviados++;
@@ -592,6 +604,7 @@ export async function enviarResumenesPendientes(presupuestoMs = 200_000) {
         );
       }
       if (estados.length) await marcarEstadosAvisados(userId);
+      if (sic.length) await marcarSicAvisado(userId, Math.max(...sic.map((s) => s.publicacionId)));
     } catch (err) {
       // Se reintenta en la siguiente corrida (las filas siguen pendientes).
       console.error(`[resumen] fallo con ${c.email}:`, err);

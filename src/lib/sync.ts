@@ -1023,6 +1023,8 @@ export async function enviarResumen(
   casos: { radicado: string; caseId: string; nuevas: RamaActuacion[] }[],
   /** Publicaciones de estados electrónicos donde salieron sus radicados. */
   estados: { radicado: string; titulo: string; fecha: Date | null; extracto: string | null }[] = [],
+  /** Procesos ante la SIC que salieron en sus estados o fijaciones en lista. */
+  sic: { radicado: string; titulo: string; fecha: Date | null; detalle: string | null }[] = [],
 ) {
   const appUrl = process.env.APP_URL ?? "http://localhost:3000";
   const totalNuevas = casos.reduce((n, c) => n + c.nuevas.length, 0);
@@ -1046,9 +1048,27 @@ export async function enviarResumen(
       ${estados.length > 20 ? `<p>…y ${estados.length - 20} más.</p>` : ""}
       <a href="${appUrl}/dashboard/estados">Ver Estados electrónicos (Publicaciones Procesales)</a>`
     : "";
+  const bloqueSic = sic.length
+    ? `
+      <h3 style="margin-top:24px">📋 Superintendencia de Industria y Comercio (SIC) · ${sic.length}</h3>
+      ${sic
+        .slice(0, 20)
+        .map(
+          (s) => `
+        <div style="margin:12px 0;padding:12px;border:1px solid #e5e7eb;border-radius:8px">
+          <div style="font-family:monospace">${escapeHtml(s.radicado)}</div>
+          <div><strong>${escapeHtml(s.titulo)}</strong> — ${fechaEstado(s.fecha)}</div>
+          ${s.detalle ? `<div style="color:#555;font-size:13px">${escapeHtml(s.detalle)}</div>` : ""}
+        </div>`,
+        )
+        .join("")}
+      ${sic.length > 20 ? `<p>…y ${sic.length - 20} más.</p>` : ""}
+      <a href="${appUrl}/dashboard/sic">Ver mis procesos en la SIC</a>`
+    : "";
   const titulo = [
     totalNuevas ? `${totalNuevas} actuacion(es) nueva(s)` : "",
     estados.length ? `${estados.length} estado(s) electrónico(s)` : "",
+    sic.length ? `${sic.length} novedad(es) en la SIC` : "",
   ]
     .filter(Boolean)
     .join(" y ");
@@ -1085,6 +1105,7 @@ export async function enviarResumen(
       <p>Hola ${escapeHtml(name ?? "")}${casos.length ? `, se detectaron novedades en ${casos.length} de tus procesos:` : ","}</p>
       ${bloques}
       ${bloqueEstados}
+      ${bloqueSic}
       <p style="color:#777;font-size:12px">Estradox — actualización automática.</p>
     </div>`;
 
@@ -1100,6 +1121,11 @@ export async function enviarResumen(
       ? `\n\nEstados electrónicos (Publicaciones Procesales):\n` +
         estados.map((e) => `${e.radicado}: ${e.titulo} ${fechaEstado(e.fecha)}`).join("\n") +
         `\n  ${appUrl}/dashboard/estados`
+      : "") +
+    (sic.length
+      ? `\n\nSuperintendencia de Industria y Comercio (SIC):\n` +
+        sic.map((s) => `${s.radicado}: ${s.titulo} ${fechaEstado(s.fecha)}`).join("\n") +
+        `\n  ${appUrl}/dashboard/sic`
       : "");
 
   await sendMail({

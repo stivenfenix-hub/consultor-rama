@@ -80,6 +80,8 @@ type CasoAviso = {
 export function textoActuaciones(
   casos: CasoAviso[],
   estados: { radicado: string; titulo: string; fecha: Date | null }[] = [],
+  /** Procesos ante la SIC que salieron en sus estados o fijaciones en lista. */
+  sic: { radicado: string; titulo: string; fecha: Date | null; detalle: string | null }[] = [],
 ) {
   const total = casos.reduce((n, c) => n + c.nuevas.length, 0);
   // Estados electrónicos: la fecha es del estado (sin hora), se muestra en UTC.
@@ -93,7 +95,17 @@ export function textoActuaciones(
       (estados.length > 15 ? `\n• …y ${estados.length - 15} más` : "") +
       `\nVer: ${APP_URL}/dashboard/estados`
     : "";
-  if (casos.length === 0) return textoEstados;
+  const textoSic = sic.length
+    ? `📋 Superintendencia de Industria y Comercio (SIC): ${sic.length} novedad(es):\n` +
+      sic
+        .slice(0, 15)
+        .map((s) => `• ${s.radicado}: ${s.titulo}${s.fecha ? ` (${fEstado(s.fecha)})` : ""}${s.detalle ? `. ${s.detalle}` : ""}`)
+        .join("\n") +
+      (sic.length > 15 ? `\n• …y ${sic.length - 15} más` : "") +
+      `\nVer: ${APP_URL}/dashboard/sic`
+    : "";
+  const otros = [textoEstados, textoSic].filter(Boolean).join("\n\n");
+  if (casos.length === 0) return otros;
   const bloques = casos.map((c) => {
     const items = c.nuevas.slice(0, 10).map((a) => {
       const fecha = fechaCorta(a.fechaActuacion);
@@ -108,7 +120,7 @@ export function textoActuaciones(
   return (
     `Tienes ${total} actuación(es) nueva(s) en ${casos.length} de tus procesos:\n\n` +
     `${bloques.join("\n\n")}\n\nVer en Estradox: ${APP_URL}/dashboard` +
-    (textoEstados ? `\n\n${textoEstados}` : "")
+    (otros ? `\n\n${otros}` : "")
   );
 }
 

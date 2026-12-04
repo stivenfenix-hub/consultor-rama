@@ -12,11 +12,12 @@ import { Icon, type IconName } from "@/components/icon";
 import { TemaIconos, TemaToggle } from "@/components/tema-toggle";
 import { LOGOS } from "@/lib/marca";
 
-type NavItem = { href: string; label: string; icon: IconName; pronto?: boolean; nuevo?: boolean; contador?: number };
+type NavItem = { href: string; label: string; icon: IconName; pronto?: boolean; nuevo?: boolean; beta?: boolean; contador?: number };
 
 const NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
   { href: "/dashboard/procesos", label: "Procesos", icon: "scale" },
+  { href: "/dashboard/sic", label: "Procesos en la SIC", icon: "file", beta: true },
   // Firma electrónica va antes que Notificaciones certificadas (ya funciona; la otra es "próximamente").
   { href: "/dashboard/firmas", label: "Firma electrónica", icon: "firma", nuevo: true },
   {
@@ -108,6 +109,7 @@ export function AppShell({
           {item.label}
           {item.pronto && <span className="nav-pronto">Próximamente</span>}
           {item.nuevo && <span className="nav-pronto nav-nuevo">Nuevo</span>}
+          {item.beta && <span className="nav-pronto">Beta</span>}
         </span>
         {!!item.contador && <span className="nav-contador">{item.contador}</span>}
       </Link>
@@ -136,7 +138,8 @@ export function AppShell({
           {renderNav(
             (soloPago
               ? NAV.filter((n) => n.href === "/dashboard/suscripcion" || n.href === "/dashboard/soporte")
-              : NAV
+              : // La SIC (beta) no se le muestra al socio.
+                NAV.filter((n) => n.href !== "/dashboard/sic" || isAdmin || !portalSocios)
             ).map((n) => (n.href === "/dashboard/soporte" ? { ...n, contador: soporteSinLeer } : n)),
           )}
           {portalSocios && !soloPago && (
