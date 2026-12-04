@@ -3,12 +3,17 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
   ASUNTO_CORREO_FIRMA,
+  ASUNTO_CORREO_SIC,
+  CAMPANA_SIC,
   CORREOS_CAMPANA_DIA,
   PLANTILLA_CORREO_FIRMA,
   PLANTILLA_WA_FIRMA,
   destinatariosFirma,
+  destinatariosSic,
+  plantillaCorreoSic,
   resumenCorreos,
 } from "@/lib/campanas";
+import { getPlan } from "@/lib/subscription";
 import { estadoWhatsapp } from "@/lib/whatsapp";
 import { CampanaFirma } from "./campana";
 
@@ -16,9 +21,10 @@ export const metadata = { title: "Campañas" };
 export const dynamic = "force-dynamic";
 
 /** Root: campañas por WhatsApp y correo que salen de a poco durante el día. */
-export default async function Campanas() {
+export default async function Campanas({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   const admin = await getCurrentUser();
   if (admin?.role !== "admin") redirect("/dashboard");
+  if ((await searchParams).c === "sic") return <CampanaSic />;
   const [{ lista, yaUsaron }, wa, correos] = await Promise.all([
     destinatariosFirma(),
     estadoWhatsapp().catch(() => []),
@@ -37,6 +43,7 @@ export default async function Campanas() {
           </p>
         </div>
       </div>
+      <Pestanas activa="firma" />
 
       <div className="card">
         <h2 style={{ marginTop: 0 }}>🎁 Firma electrónica gratis</h2>
@@ -82,6 +89,68 @@ export default async function Campanas() {
           telefono: u.telefono,
           procesos: u.procesos,
           ultimoWa: u.ultimoWa ? new Date(u.ultimoWa).toISOString() : null,
+          ultimoCorreo: u.ultimoCorreo ? new Date(u.ultimoCorreo).toISOString() : null,
+        }))}
+      />
+    </div>
+  );
+}
+
+function Pestanas({ activa }: { activa: "firma" | "sic" }) {
+  return (
+    <nav className="tabbar" style={{ marginBottom: 12 }}>
+      <Link prefetch={false} href="/dashboard/admin/campanas" className={`tab ${activa === "firma" ? "active" : ""}`}>
+        🎁 Firma gratis
+      </Link>
+      <Link prefetch={false} href="/dashboard/admin/campanas?c=sic" className={`tab ${activa === "sic" ? "active" : ""}`}>
+        Procesos en la SIC
+      </Link>
+    </nav>
+  );
+}
+
+/** Anuncio de la SIC a todos los abogados, menos el socio. */
+async function CampanaSic() {
+  const [lista, correos, plan] = await Promise.all([destinatariosSic(), resumenCorreos(CAMPANA_SIC), getPlan()]);
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>Campañas</h1>
+          <p className="muted small" style={{ margin: 0 }}>
+            Los correos salen de a poco durante el día para no saturar ni parecer spam.
+          </p>
+        </div>
+      </div>
+      <Pestanas activa="sic" />
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>Procesos en la SIC</h2>
+        <p className="small" style={{ marginTop: 0 }}>
+          Anuncia la vigilancia de la SIC a los <b>{lista.length}</b> abogados activos. El socio queda por fuera.
+        </p>
+        <div className="small">
+          📧 Correos: <b>{correos.pendientes} en cola</b> · {correos.enviados} enviados
+          {correos.fallidos ? ` · ${correos.fallidos} fallidos` : ""}
+        </div>
+      </div>
+      <CampanaFirma
+        key="sic"
+        sic
+        waVinculado={false}
+        plantillas={{
+          whatsapp: "",
+          asunto: ASUNTO_CORREO_SIC,
+          correo: plantillaCorreoSic(plan.precioSic),
+          notiTitulo: "Nuevo: vigilamos tus procesos en la SIC",
+          notiCuerpo: "Agrega el radicado y te avisamos cuando la SIC publique algo de tu proceso.",
+        }}
+        usuarios={lista.map((u) => ({
+          id: u.id,
+          nombre: u.nombre,
+          email: u.email,
+          telefono: u.telefono,
+          procesos: u.procesos,
+          ultimoWa: null,
           ultimoCorreo: u.ultimoCorreo ? new Date(u.ultimoCorreo).toISOString() : null,
         }))}
       />

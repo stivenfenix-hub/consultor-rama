@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
-import { enviarCampanaFirmaAction } from "./actions";
+import { enviarCampanaFirmaAction, enviarCampanaSicAction } from "./actions";
 
 type Fila = {
   id: string;
@@ -19,13 +19,24 @@ const fecha = (iso: string) =>
   new Date(iso).toLocaleDateString("es-CO", { day: "numeric", month: "short", timeZone: "America/Bogota" });
 
 /** Elegir abogados, ajustar los mensajes y dejarlos en cola (pide confirmar). */
-export function CampanaFirma({ usuarios, plantillas, waVinculado }: { usuarios: Fila[]; plantillas: Textos; waVinculado: boolean }) {
+export function CampanaFirma({
+  usuarios,
+  plantillas,
+  waVinculado,
+  sic = false,
+}: {
+  usuarios: Fila[];
+  plantillas: Textos;
+  waVinculado: boolean;
+  /** Anuncio de la SIC: solo correo y notificación (sin WhatsApp). */
+  sic?: boolean;
+}) {
   // Por defecto nadie: así se puede empezar por los de confianza (los de más procesos van arriba).
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
   const [buscar, setBuscar] = useState("");
-  const [canales, setCanales] = useState({ whatsapp: waVinculado, correo: true, notificacion: true });
+  const [canales, setCanales] = useState({ whatsapp: waVinculado && !sic, correo: true, notificacion: !sic });
   const [textos, setTextos] = useState<Textos>(plantillas);
-  const [vista, setVista] = useState<"whatsapp" | "correo" | "notificacion">("whatsapp");
+  const [vista, setVista] = useState<"whatsapp" | "correo" | "notificacion">(sic ? "correo" : "whatsapp");
   const [confirmando, setConfirmando] = useState(false);
   const [resultado, setResultado] = useState<{ ok?: string; error?: string } | null>(null);
   const [pending, start] = useTransition();
@@ -91,15 +102,17 @@ export function CampanaFirma({ usuarios, plantillas, waVinculado }: { usuarios: 
       <div className="card">
         <h2 style={{ marginTop: 0 }}>1. Mensajes</h2>
         <div className="row wrap" style={{ gap: 16, marginBottom: 10 }}>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={canales.whatsapp}
-              disabled={!waVinculado}
-              onChange={(e) => { setCanales((c) => ({ ...c, whatsapp: e.target.checked })); setConfirmando(false); }}
-            />
-            <span>Enviar por <b>WhatsApp</b> (comercial)</span>
-          </label>
+          {!sic && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={canales.whatsapp}
+                disabled={!waVinculado}
+                onChange={(e) => { setCanales((c) => ({ ...c, whatsapp: e.target.checked })); setConfirmando(false); }}
+              />
+              <span>Enviar por <b>WhatsApp</b> (comercial)</span>
+            </label>
+          )}
           <label className="check">
             <input
               type="checkbox"
@@ -118,9 +131,11 @@ export function CampanaFirma({ usuarios, plantillas, waVinculado }: { usuarios: 
           </label>
         </div>
         <nav className="tabbar" style={{ marginBottom: 10 }}>
-          <button type="button" className={`tab ${vista === "whatsapp" ? "active" : ""}`} onClick={() => setVista("whatsapp")}>
-            📱 WhatsApp
-          </button>
+          {!sic && (
+            <button type="button" className={`tab ${vista === "whatsapp" ? "active" : ""}`} onClick={() => setVista("whatsapp")}>
+              📱 WhatsApp
+            </button>
+          )}
           <button type="button" className={`tab ${vista === "correo" ? "active" : ""}`} onClick={() => setVista("correo")}>
             📧 Correo
           </button>
@@ -141,7 +156,7 @@ export function CampanaFirma({ usuarios, plantillas, waVinculado }: { usuarios: 
               </label>
               <p className="muted small">
                 Llega al momento a la campanita de Estradox y como notificación push al celular o computador de quien
-                las tenga activadas. Al tocarla abre Firma electrónica.
+                las tenga activadas. Al tocarla abre {sic ? "Procesos en la SIC" : "Firma electrónica"}.
               </p>
             </div>
             <div className="campana-push">
@@ -181,8 +196,8 @@ export function CampanaFirma({ usuarios, plantillas, waVinculado }: { usuarios: 
         )}
         <div className="muted small" style={{ marginTop: 6 }}>
           <code>{"{apellido}"}</code> = primer apellido del abogado · <code>{"{nombre}"}</code> = su nombre ·{" "}
-          <code>{"{enlace}"}</code> = enlace a Firma electrónica · en el correo, <code>**texto**</code> va en negrilla y la
-          línea <code>{"{boton}"}</code> es el botón «Enviar mi primer documento GRATIS».{" "}
+          <code>{"{enlace}"}</code> = enlace a {sic ? "Procesos en la SIC" : "Firma electrónica"} · en el correo, <code>**texto**</code> va en negrilla y la
+          línea <code>{"{boton}"}</code> es el botón «{sic ? "Vigilar mis procesos en la SIC" : "Enviar mi primer documento GRATIS"}».{" "}
           <a
             href="#"
             onClick={(e) => {
@@ -219,7 +234,7 @@ export function CampanaFirma({ usuarios, plantillas, waVinculado }: { usuarios: 
         </div>
         {imagen && (
           <p className="muted small" style={{ margin: "6px 0 0" }}>
-            En WhatsApp llega como foto con el mensaje debajo. En el correo se ve dentro del texto, antes del botón (o donde escriba <code>{"{imagen}"}</code>).
+            {!sic && "En WhatsApp llega como foto con el mensaje debajo. "}En el correo se ve dentro del texto, antes del botón (o donde escriba <code>{"{imagen}"}</code>).
           </p>
         )}
       </div>
@@ -237,8 +252,9 @@ export function CampanaFirma({ usuarios, plantillas, waVinculado }: { usuarios: 
           </button>
         </div>
         <p className="muted small" style={{ marginTop: 0 }}>
-          Consejo: empiece por los abogados de confianza que más procesos tienen (van arriba). Cuando los vea usar su
-          firma gratis, envíela al resto.
+          {sic
+            ? "Están todos los abogados activos. El socio no aparece ni puede recibirla. Toca «Todos» para elegirlos de una vez."
+            : "Consejo: empiece por los abogados de confianza que más procesos tienen (van arriba). Cuando los vea usar su firma gratis, envíela al resto."}
         </p>
         <input type="search" placeholder="Buscar por nombre, correo o WhatsApp" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
         {usuarios.length === 0 ? (
@@ -298,7 +314,7 @@ export function CampanaFirma({ usuarios, plantillas, waVinculado }: { usuarios: 
                 .filter(Boolean)
                 .join(", ") +
               ". " +
-              (canales.whatsapp || canales.correo ? "WhatsApp y correos salen de a poco durante el día: no todos al mismo tiempo." : "")}
+              (canales.whatsapp || canales.correo ? (sic ? "Los correos salen de a poco: unos 28 al día." : "WhatsApp y correos salen de a poco durante el día: no todos al mismo tiempo.") : "")}
         </p>
         <button
           type="button"
@@ -311,7 +327,7 @@ export function CampanaFirma({ usuarios, plantillas, waVinculado }: { usuarios: 
               return;
             }
             start(async () => {
-              setResultado(await enviarCampanaFirmaAction([...elegidos], canales, textos, imagen));
+              setResultado(await (sic ? enviarCampanaSicAction : enviarCampanaFirmaAction)([...elegidos], canales, textos, imagen));
               setConfirmando(false);
               setElegidos(new Set());
             });

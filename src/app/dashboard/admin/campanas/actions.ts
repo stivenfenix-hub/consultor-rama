@@ -4,9 +4,66 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { destinatariosFirma, encolarCorreosFirma, enlaceImagen, leerImagenCampana, personalizar } from "@/lib/campanas";
+import {
+  CAMPANA_SIC,
+  destinatariosFirma,
+  destinatariosSic,
+  encolarCorreosFirma,
+  enlaceImagen,
+  leerImagenCampana,
+  personalizar,
+  textoSic,
+} from "@/lib/campanas";
 
 type Resultado = { ok?: string; error?: string };
+
+/** Root: encola el anuncio de la SIC (correo y/o notificación) a los elegidos. Nunca al socio. */
+export async function enviarCampanaSicAction(
+  ids: string[],
+  canales: { correo: boolean; notificacion?: boolean },
+  textos: { asunto: string; correo: string; notiTitulo?: string; notiCuerpo?: string },
+  imagenId: string | null = null,
+): Promise<Resultado> {
+  await requireAdmin();
+  if (!canales.correo && !canales.notificacion) return { error: "Elige al menos un canal: correo o notificación." };
+  if (!Array.isArray(ids) || ids.length === 0) return { error: "Elige al menos un abogado." };
+  const asunto = String(textos.asunto ?? "").trim().slice(0, 200);
+  const cuerpo = String(textos.correo ?? "").trim().slice(0, 12000);
+  const titulo = String(textos.notiTitulo ?? "").trim().slice(0, 80);
+  const cuerpoNoti = String(textos.notiCuerpo ?? "").trim().slice(0, 200);
+  if (canales.correo && (asunto.length < 5 || cuerpo.length < 20)) return { error: "Escribe el asunto y el correo." };
+  if (canales.notificacion && (titulo.length < 5 || cuerpoNoti.length < 10)) return { error: "Escribe el título y el texto de la notificación." };
+  if (imagenId && !(await leerImagenCampana(String(imagenId)))) return { error: "La imagen ya no está: vuelve a subirla." };
+  const imagen = imagenId ? enlaceImagen(String(imagenId)) : null;
+
+  const validos = new Set((await destinatariosSic()).map((d) => d.id));
+  const elegidos = ids.filter((id) => validos.has(id));
+  if (!elegidos.length) return { error: "Ninguno de los elegidos puede recibir esta campaña." };
+  const usuarios = await prisma.user.findMany({
+    where: { id: { in: elegidos } },
+    select: { id: true, email: true, firstName: true, lastName: true, name: true },
+  });
+
+  const partes: string[] = [];
+  if (canales.correo) {
+    const n = await encolarCorreosFirma(usuarios, textoSic(asunto), textoSic(cuerpo), imagen, CAMPANA_SIC);
+    partes.push(
+      `${n} correo(s) en cola (salen de a 1 o 2 cada 5 minutos, de 8 a.m. a 7 p.m.)` +
+        (usuarios.length - n ? `; ${usuarios.length - n} ya lo tenían` : ""),
+    );
+  }
+  if (canales.notificacion) {
+    after(async () => {
+      const { sendPushToUsers } = await import("@/lib/push");
+      await sendPushToUsers(elegidos, { title: titulo, body: cuerpoNoti, url: "/dashboard/sic", tag: "campana-sic" }).catch((e) =>
+        console.error("[campana sic] push", e),
+      );
+    });
+    partes.push(`Campanita y notificación push a ${elegidos.length} abogado(s) (al momento)`);
+  }
+  revalidatePath("/dashboard/admin/campanas");
+  return { ok: partes.join(". ") + "." };
+}
 
 /** Root: encola la campaña de Firma electrónica gratis a los elegidos (WhatsApp y/o correo). */
 export async function enviarCampanaFirmaAction(

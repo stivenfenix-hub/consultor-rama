@@ -74,6 +74,41 @@ Pruebe su primera firma hoy mismo y descubra lo rápido que es agilizar sus proc
 Un cordial saludo,
 El equipo de Estradox`;
 
+/**
+ * Campaña "sic-lanzamiento" (4 dic 2026): anuncia la vigilancia de procesos en la SIC.
+ * Va a todos los abogados menos al socio, que no debe ver la SIC ni sus precios.
+ */
+export const CAMPANA_SIC = "sic-lanzamiento";
+/** Correos de la SIC por día: el resto del cupo queda para los automáticos (vencimientos, etc.). */
+const CORREOS_SIC_DIA = 28;
+export const ENLACE_SIC = `${APP_URL}/dashboard/sic`;
+
+export const ASUNTO_CORREO_SIC = "Nuevo en Estradox: vigilamos tus procesos en la SIC";
+
+export const plantillaCorreoSic = (precio: number) => `Hola {nombre}:
+
+Ahora Estradox también vigila tus procesos ante la **Superintendencia de Industria y Comercio**: protección al consumidor, competencia desleal y propiedad industrial.
+
+Agregas el radicado una sola vez y nosotros revisamos los estados y las fijaciones en lista que publica la SIC cada día hábil. Si sale tu proceso:
+
+✅ Te avisamos en el resumen de las 7:00 a. m.
+✅ Ves el auto o la sentencia en PDF, sin salir de Estradox.
+✅ Tienes las partes, las actuaciones y los documentos en un solo lugar.
+
+{boton}
+
+**¿Cuánto vale?** En tu prueba gratis agregas todos los que quieras, sin costo. Con plan pago, cada radicado vale $${precio.toLocaleString("es-CO")} al mes y se suma a tu plan.
+
+**¿Cómo empiezo?** Entra a "Procesos en la SIC", toca "+ Agregar proceso" y escribe el radicado con el año y el número, por ejemplo 24-323077.
+
+Esta función está en beta. Si algo no te cuadra, responde este correo y lo revisamos.
+
+Equipo Estradox`;
+
+/** En la campaña de la SIC, {boton} y {enlace} llevan a Procesos en la SIC (no a Firmas). */
+export const textoSic = (t: string) =>
+  t.replace(/\{boton\}/g, `{boton:Vigilar mis procesos en la SIC →|${ENLACE_SIC}}`).replace(/\{enlace\}/g, ENLACE_SIC);
+
 const BOTON_CORREO = "Enviar mi primer documento GRATIS →";
 
 function primerApellido(lastName: string | null, name: string | null) {
@@ -225,10 +260,12 @@ export async function procesarCorreosCampana(): Promise<number> {
   await asegurarCola();
   const { asegurarColumnaDesactivado } = await import("./cuenta-desactivada");
   await asegurarColumnaDesactivado();
-  const [hoy] = await prisma.$queryRawUnsafe<{ n: bigint }[]>(
-    `SELECT count(*) AS n FROM "CorreoCola" WHERE estado = 'enviado'
+  const [hoy] = await prisma.$queryRawUnsafe<{ n: bigint; sic: bigint }[]>(
+    `SELECT count(*) AS n, count(*) FILTER (WHERE campana = $1) AS sic FROM "CorreoCola" WHERE estado = 'enviado'
        AND ("enviadoAt" AT TIME ZONE 'America/Bogota')::date = (now() AT TIME ZONE 'America/Bogota')::date`,
+    CAMPANA_SIC,
   );
+  const cabeSic = Number(hoy?.sic ?? 0) < CORREOS_SIC_DIA;
   const quedan = CORREOS_CAMPANA_DIA - Number(hoy?.n ?? 0);
   if (quedan <= 0) return 0;
   const lote = Math.min(quedan, Math.random() < 0.5 ? 1 : 2);
@@ -238,11 +275,14 @@ export async function procesarCorreosCampana(): Promise<number> {
     `UPDATE "CorreoCola" SET estado = 'enviando'
      WHERE id IN (SELECT q.id FROM "CorreoCola" q WHERE q.estado = 'pendiente'
                     AND (NOT $2::boolean OR q.campana LIKE 'vencido%')
+                    AND ($3::boolean OR q.campana <> $4)
                     AND NOT EXISTS (SELECT 1 FROM "User" u WHERE u.id = q."userId" AND u."desactivadoAt" IS NOT NULL)
-                  ORDER BY q.id LIMIT $1 FOR UPDATE SKIP LOCKED)
+                  ORDER BY (q.campana = $4), q.id LIMIT $1 FOR UPDATE SKIP LOCKED)
      RETURNING id, para, asunto, html, texto, adjunto, "adjuntoNombre"`,
     lote,
     soloVencido,
+    cabeSic,
+    CAMPANA_SIC,
   );
   let enviados = 0;
   for (const f of filas) {
@@ -324,12 +364,47 @@ export async function destinatariosFirma(): Promise<{ lista: DestinatarioFirma[]
   return { lista, yaUsaron: conProcesos.length - lista.length };
 }
 
+/** Campaña de la SIC: todos los abogados activos, menos el root y los socios. */
+export async function destinatariosSic(): Promise<DestinatarioFirma[]> {
+  const { asegurarColumnaDesactivado } = await import("./cuenta-desactivada");
+  const { ensureColumn } = await import("./runtime-columns");
+  await Promise.all([
+    asegurarCola(),
+    asegurarColumnaDesactivado(),
+    ensureColumn("User", "marketingOptOut", "BOOLEAN NOT NULL DEFAULT false"),
+    ensureColumn("User", "socio", "BOOLEAN NOT NULL DEFAULT false"),
+  ]);
+  const filas = await prisma.$queryRawUnsafe<
+    { id: string; firstName: string | null; lastName: string | null; name: string | null; email: string; whatsapp: string | null; ultimoCorreo: Date | null }[]
+  >(
+    `SELECT u.id, u."firstName", u."lastName", u.name, u.email, u."whatsapp",
+            (SELECT max(c."createdAt") FROM "CorreoCola" c WHERE c."userId" = u.id AND c.campana = $1) AS "ultimoCorreo"
+     FROM "User" u
+     WHERE u.role <> 'admin' AND NOT u.socio AND NOT u."marketingOptOut"
+       AND u."emailVerified" IS NOT NULL AND u."desactivadoAt" IS NULL`,
+    CAMPANA_SIC,
+  );
+  const { conteoProcesosPorUsuario } = await import("./estados");
+  const conteo = await conteoProcesosPorUsuario(filas.map((f) => f.id));
+  return filas
+    .map((f) => ({
+      id: f.id,
+      nombre: [f.firstName, f.lastName].filter(Boolean).join(" ") || f.name || f.email,
+      email: f.email,
+      telefono: (f.whatsapp ?? "").replace(/\D/g, ""),
+      procesos: conteo.get(f.id) ?? 0,
+      ultimoWa: null,
+      ultimoCorreo: f.ultimoCorreo,
+    }))
+    .sort((a, b) => b.procesos - a.procesos);
+}
+
 /** Resumen de la cola de correos de la campaña (para la página). */
-export async function resumenCorreos() {
+export async function resumenCorreos(campana: string = CAMPANA_FIRMA) {
   await asegurarCola();
   const filas = await prisma.$queryRawUnsafe<{ estado: string; n: bigint }[]>(
     `SELECT estado, count(*) AS n FROM "CorreoCola" WHERE campana = $1 GROUP BY estado`,
-    CAMPANA_FIRMA,
+    campana,
   );
   const [hoy] = await prisma.$queryRawUnsafe<{ n: bigint }[]>(
     `SELECT count(*) AS n FROM "CorreoCola" WHERE estado = 'enviado'
@@ -343,7 +418,7 @@ export async function resumenCorreos() {
 function conImagen(cuerpo: string) {
   const parrafos = cuerpo.split(/\n{2,}/);
   if (parrafos.some((p) => p.trim() === "{imagen}")) return cuerpo;
-  const boton = parrafos.findIndex((p) => p.trim() === "{boton}");
+  const boton = parrafos.findIndex((p) => /^\{boton[:}]/.test(p.trim()));
   parrafos.splice(boton < 0 ? parrafos.length : boton, 0, "{imagen}");
   return parrafos.join("\n\n");
 }
@@ -354,6 +429,7 @@ export async function encolarCorreosFirma(
   asunto: string,
   cuerpo: string,
   imagen: string | null = null,
+  campana: string = CAMPANA_FIRMA,
 ): Promise<number> {
   await asegurarCola();
   let n = 0;
@@ -363,7 +439,7 @@ export async function encolarCorreosFirma(
       `INSERT INTO "CorreoCola" (campana, "userId", para, asunto, html, texto)
        SELECT $1, $2, $3, $4, $5, $6
        WHERE NOT EXISTS (SELECT 1 FROM "CorreoCola" WHERE campana = $1 AND "userId" = $2 AND estado IN ('pendiente', 'enviando', 'enviado'))`,
-      CAMPANA_FIRMA,
+      campana,
       u.id,
       u.email,
       personalizar(asunto, u),
