@@ -19,7 +19,7 @@ const NAV: NavItem[] = [
   { href: "/dashboard/procesos", label: "Procesos", icon: "scale" },
   { href: "/dashboard/sic", label: "Procesos en la SIC", icon: "file", beta: true },
   // Firma electrónica va antes que Notificaciones certificadas (ya funciona; la otra es "próximamente").
-  { href: "/dashboard/firmas", label: "Firma electrónica", icon: "firma", nuevo: true },
+  { href: "/dashboard/firmas", label: "Firma electrónica (100 % virtual)", icon: "firma", nuevo: true },
   {
     href: "/dashboard/notificaciones-certificadas",
     label: "Notificaciones certificadas",
