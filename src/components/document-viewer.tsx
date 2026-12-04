@@ -40,14 +40,19 @@ export type ViewerDoc = {
   tipo: string | null;
   /** De dónde se baja, si no es un documento de la Rama (p. ej. un estado electrónico). */
   ruta?: string;
+  /** Entidad que lo entrega, si no es la Rama Judicial (p. ej. "la SIC"). */
+  fuente?: string;
 };
 
 const rutaDe = (doc: ViewerDoc) => doc.ruta ?? `/api/documento/${doc.id}`;
 
+const msgDe = (doc: ViewerDoc) =>
+  doc.fuente ? `Este documento se trae en vivo desde ${doc.fuente} y en este momento no responde. Inténtalo de nuevo en unos minutos.` : MSG_RAMA_DOCUMENTO;
+
 /** Mensaje del servidor (Rama caída o documento restringido por el juzgado). */
-async function errorDeRespuesta(r: Response): Promise<Error> {
+async function errorDeRespuesta(r: Response, doc: ViewerDoc): Promise<Error> {
   const j = await r.json().catch(() => null);
-  return new Error(typeof j?.error === "string" ? j.error : MSG_RAMA_DOCUMENTO);
+  return new Error(typeof j?.error === "string" ? j.error : msgDe(doc));
 }
 
 /**
@@ -58,7 +63,7 @@ export async function descargarDocumento(doc: ViewerDoc, data?: ArrayBuffer) {
   const buf: ArrayBuffer =
     data ??
     (await fetch(rutaDe(doc)).then(async (r): Promise<ArrayBuffer> => {
-      if (!r.ok) throw await errorDeRespuesta(r);
+      if (!r.ok) throw await errorDeRespuesta(r, doc);
       return r.arrayBuffer();
     }));
   const ext = (doc.tipo || "pdf").toLowerCase();
@@ -100,7 +105,7 @@ export function DocButtons({
           try {
             await descargarDocumento(doc);
           } catch (e) {
-            alert(e instanceof Error && e.message ? e.message : MSG_RAMA_DOCUMENTO);
+            alert(e instanceof Error && e.message ? e.message : msgDe(doc));
           } finally {
             setBajando(false);
           }
@@ -126,7 +131,7 @@ export function DocumentViewer({
   );
   const [paginas, setPaginas] = useState(0);
   const [descargando, setDescargando] = useState(false);
-  const [mensaje, setMensaje] = useState(MSG_RAMA_DOCUMENTO);
+  const [mensaje, setMensaje] = useState(msgDe(doc));
 
   // Bloquea el scroll del fondo y cierra con Escape.
   useEffect(() => {
@@ -146,7 +151,7 @@ export function DocumentViewer({
       try {
         const ruta = rutaDe(doc);
         const res = await fetch(`${ruta}${ruta.includes("?") ? "&" : "?"}inline=1`);
-        if (!res.ok) throw await errorDeRespuesta(res);
+        if (!res.ok) throw await errorDeRespuesta(res, doc);
         const buf = await res.arrayBuffer();
         if (cancelado) return;
         dataRef.current = buf;
@@ -202,7 +207,7 @@ export function DocumentViewer({
     try {
       await descargarDocumento(doc, dataRef.current ?? undefined);
     } catch (e) {
-      alert(e instanceof Error && e.message ? e.message : MSG_RAMA_DOCUMENTO);
+      alert(e instanceof Error && e.message ? e.message : msgDe(doc));
     } finally {
       setDescargando(false);
     }
@@ -230,7 +235,7 @@ export function DocumentViewer({
       <div className="viewer-body">
         {estado === "cargando" && (
           <p className="muted small viewer-msg">
-            Cargando documento desde la Rama Judicial…
+            Cargando documento desde {doc.fuente ?? "la Rama Judicial"}…
           </p>
         )}
         {estado === "error" && (

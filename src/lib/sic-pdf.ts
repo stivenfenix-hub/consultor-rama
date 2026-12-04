@@ -1,3 +1,4 @@
+import { PDFDocument } from "pdf-lib";
 import { getDocumentProxy } from "unpdf";
 
 // Lector de las publicaciones de la SIC (Delegatura para Asuntos Jurisdiccionales):
@@ -76,6 +77,42 @@ function celdas(trozos: Trozo[]): Celda[] {
   return salida;
 }
 
+const trozosDe = (items: unknown[]): Trozo[] =>
+  (items as { str?: string; transform: number[] }[]).flatMap((i) =>
+    i.str?.trim() ? [{ x: i.transform[4], y: i.transform[5], t: i.str.trim() }] : [],
+  );
+
+/** Radicado de cada renglón de la tabla. Puede venir partido en trozos ("24", "-", "92560"). */
+function radicadosDe(trozos: Trozo[]): { y: number; radicado: string }[] {
+  const renglones = new Map<number, Trozo[]>();
+  for (const t of trozos) renglones.set(Math.round(t.y), [...(renglones.get(Math.round(t.y)) ?? []), t]);
+  return [...renglones].flatMap(([y, lista]) => {
+    const linea = lista.sort((a, b) => a.x - b.x).map((t) => t.t).join(" ");
+    const m = linea.match(/^\d{1,4}\s+(\d{2})\s*-\s*0*([1-9]\d{1,6})\b/);
+    return m ? [{ y, radicado: `${m[1]}-${m[2]}` }] : [];
+  });
+}
+
+/**
+ * Solo la primera hoja y las hojas donde sale el radicado: un estado trae casi
+ * 100 y el visor las dibujaría todas en el celular. null si no lo encuentra.
+ */
+export async function hojasDelRadicado(datos: Uint8Array, radicado: string): Promise<Uint8Array | null> {
+  const pdf = await getDocumentProxy(datos.slice(), { verbosity: 0 });
+  const hojas = new Set<number>();
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const pagina = await pdf.getPage(n);
+    if (radicadosDe(trozosDe((await pagina.getTextContent()).items)).some((r) => r.radicado === radicado)) hojas.add(n - 1);
+    pagina.cleanup();
+  }
+  await pdf.destroy();
+  if (!hojas.size) return null;
+  const nuevo = await PDFDocument.create();
+  const copia = await nuevo.copyPages(await PDFDocument.load(datos, { ignoreEncryption: true }), [...new Set([0, ...hojas])]);
+  copia.forEach((p) => nuevo.addPage(p));
+  return nuevo.save();
+}
+
 /**
  * Filas de un PDF de la SIC. Las tablas que genera su sistema tienen 8 columnas
  * fijas; si una fila no cuadra (PDF hechos a mano) queda solo el radicado, sin
@@ -87,19 +124,9 @@ export async function leerPdfSic(datos: Uint8Array, tipo: PublicacionSic["tipo"]
   for (let n = 1; n <= pdf.numPages; n++) {
     const pagina = await pdf.getPage(n);
     const [texto, notas] = await Promise.all([pagina.getTextContent(), pagina.getAnnotations()]);
-    const trozos: Trozo[] = [];
-    for (const i of texto.items) {
-      if ("str" in i && i.str.trim()) trozos.push({ x: i.transform[4], y: i.transform[5], t: i.str.trim() });
-    }
+    const trozos = trozosDe(texto.items);
     const todas = celdas(trozos);
-    // Renglones completos: el radicado puede venir partido en trozos ("24", "-", "92560").
-    const renglones = new Map<number, Trozo[]>();
-    for (const t of trozos) renglones.set(Math.round(t.y), [...(renglones.get(Math.round(t.y)) ?? []), t]);
-    for (const [y, lista] of renglones) {
-      const linea = lista.sort((a, b) => a.x - b.x).map((t) => t.t).join(" ");
-      const m = linea.match(/^\d{1,4}\s+(\d{2})\s*-\s*0*([1-9]\d{1,6})\b/);
-      if (!m) continue;
-      const radicado = `${m[1]}-${m[2]}`;
+    for (const { y, radicado } of radicadosDe(trozos)) {
       const c = todas.filter((k) => Math.abs(k.y - y) <= 2.5).sort((a, b) => a.x - b.x);
       const completa = c.length === 8 && normalizarRadicadoSic(c[1].t) === radicado;
       const enlace = notas.find(

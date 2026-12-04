@@ -1,7 +1,8 @@
 import "server-only";
+import { nombreLegible } from "./case-detail";
 import { prisma } from "./db";
 import { esDiaHabil } from "./dias-habiles";
-import { SIC_BASE, leerListado, leerPdfSic } from "./sic-pdf";
+import { SIC_BASE, hojasDelRadicado, leerListado, leerPdfSic } from "./sic-pdf";
 
 // ---------- Procesos ante la SIC (4 dic 2026) ----------
 // La Delegatura para Asuntos Jurisdiccionales de la Superintendencia de Industria y
@@ -67,8 +68,8 @@ export const asegurarTablasSic = () =>
 
 // ---------- Lectura de las publicaciones ----------
 
-async function pedir(url: string) {
-  const r = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(45_000), cache: "no-store" });
+async function pedir(url: string, ms = 45_000) {
+  const r = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(ms), cache: "no-store" });
   if (!r.ok) throw new Error(`La SIC respondió HTTP ${r.status}`);
   return r;
 }
@@ -177,6 +178,8 @@ export async function contarRadicadosSic(userId: string) {
 }
 
 export type AparicionSic = {
+  /** Fila de la publicación (para pedir sus PDF). */
+  id: number;
   publicacionId: number;
   titulo: string;
   fecha: Date | null;
@@ -189,18 +192,19 @@ export type AparicionSic = {
   nueva: boolean;
 };
 
-/** Radicados del abogado con todo lo publicado de cada uno (primero los de novedad más reciente). */
-export async function radicadosSic(userId: string): Promise<{ radicado: string; apariciones: AparicionSic[] }[]> {
+/** Radicados del abogado (o uno solo) con todo lo publicado de cada uno (primero los de novedad más reciente). */
+export async function radicadosSic(userId: string, solo: string | null = null): Promise<{ radicado: string; apariciones: AparicionSic[] }[]> {
   await asegurarTablasSic();
   const filas = await prisma.$queryRawUnsafe<(Omit<AparicionSic, "publicacionId"> & { radicado: string; publicacionId: number | null })[]>(
-    `SELECT r.radicado, p.id AS "publicacionId", p.titulo, p.fecha, p.url AS pdf,
+    `SELECT r.radicado, e.id, p.id AS "publicacionId", p.titulo, p.fecha, p.url AS pdf,
             e.clase, e.demandante, e.demandado, e.detalle, e.url, coalesce(p.id > r."vistoHasta", false) AS nueva
      FROM "SicRadicado" r
      LEFT JOIN "SicEntrada" e ON e.radicado = r.radicado
      LEFT JOIN "SicPublicacion" p ON p.id = e."publicacionId"
-     WHERE r."userId" = $1
+     WHERE r."userId" = $1 AND ($2::text IS NULL OR r.radicado = $2)
      ORDER BY p.fecha DESC NULLS LAST, p.id DESC, r."createdAt" DESC`,
     userId,
+    solo,
   );
   const por = new Map<string, AparicionSic[]>();
   for (const { radicado, publicacionId, ...f } of filas) {
@@ -211,12 +215,48 @@ export async function radicadosSic(userId: string): Promise<{ radicado: string; 
   return [...por].map(([radicado, apariciones]) => ({ radicado, apariciones }));
 }
 
-export async function marcarSicVisto(userId: string, hasta: number) {
+/** "Demandante vs Demandado", como en los procesos de la Rama. null si aún no se conocen. */
+export function tituloSic(apariciones: AparicionSic[]) {
+  const a = apariciones.find((x) => x.demandante && x.demandado);
+  return a ? `${nombreLegible(a.demandante!)} vs ${nombreLegible(a.demandado!)}` : null;
+}
+
+export async function marcarSicVisto(userId: string, radicado: string, hasta: number) {
   await prisma.$executeRawUnsafe(
-    `UPDATE "SicRadicado" SET "vistoHasta" = $2 WHERE "userId" = $1 AND "vistoHasta" < $2`,
+    `UPDATE "SicRadicado" SET "vistoHasta" = $3 WHERE "userId" = $1 AND radicado = $2 AND "vistoHasta" < $3`,
     userId,
+    radicado,
     hasta,
   );
+}
+
+/**
+ * PDF de una novedad, solo si el abogado vigila ese radicado. "providencia": el auto o
+ * la sentencia, que el visor oficial enlaza. "publicacion": el estado o la fijación
+ * (con `recorte`, solo las hojas del radicado). null si no existe.
+ */
+export async function archivoSic(userId: string, id: number, doc: "providencia" | "publicacion", recorte: boolean) {
+  await asegurarTablasSic();
+  const [e] = await prisma.$queryRawUnsafe<{ radicado: string; url: string | null; pdf: string; titulo: string }[]>(
+    `SELECT e.radicado, e.url, p.url AS pdf, p.titulo FROM "SicEntrada" e
+     JOIN "SicPublicacion" p ON p.id = e."publicacionId"
+     JOIN "SicRadicado" r ON r.radicado = e.radicado AND r."userId" = $1
+     WHERE e.id = $2`,
+    userId,
+    id,
+  );
+  if (!e || (doc === "providencia" && !e.url)) return null;
+  let url = e.pdf;
+  if (doc === "providencia") {
+    if (new URL(e.url!).hostname !== "visordocs.sic.gov.co") return null;
+    const visor = await (await pedir(e.url!, 20_000)).text();
+    const m = visor.match(/changeURL\('(https:\/\/visordocs\.sic\.gov\.co(?::\d+)?\/[^']+\.pdf[^']*)'/i);
+    if (!m) throw new Error("El visor de la SIC no trae el PDF");
+    url = m[1];
+  }
+  const datos = new Uint8Array(await (await pedir(url, 25_000)).arrayBuffer());
+  const hojas = doc === "publicacion" && recorte ? await hojasDelRadicado(datos, e.radicado).catch(() => null) : null;
+  return { datos: hojas ?? datos, nombre: doc === "providencia" ? `SIC ${e.radicado}` : e.titulo };
 }
 
 // ---------- Avisos (resumen de las 7 a. m.) ----------

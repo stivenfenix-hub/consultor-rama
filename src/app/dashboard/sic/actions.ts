@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { MAX_RADICADOS_SIC, agregarRadicadosSic, contarRadicadosSic, quitarRadicadoSic } from "@/lib/sic";
 import { normalizarRadicadoSic } from "@/lib/sic-pdf";
@@ -33,5 +34,5 @@ export async function quitarSicAction(radicado: string): Promise<Resultado> {
   const user = await requireUser();
   await quitarRadicadoSic(user.id, String(radicado));
   revalidatePath("/dashboard/sic");
-  return {};
+  redirect("/dashboard/sic");
 }

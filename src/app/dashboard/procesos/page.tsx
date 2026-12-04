@@ -9,7 +9,7 @@ import { cargasPendientesDeVer, reintentosDelUsuario } from "@/lib/sync";
 import { CargaAviso } from "./carga-aviso";
 import { DesplegarAgregar } from "./desplegar-agregar";
 import { avisoProceso } from "@/lib/aviso-rama";
-import { tituloPartes } from "@/lib/case-detail";
+import { normalizar, tituloPartes } from "@/lib/case-detail";
 import { estadosActivo, hallazgosSinVer, soloEnEstados } from "@/lib/estados";
 import { usoProcesos } from "@/lib/subscription";
 import { Paginador, POR_PAGINA, paginaDe } from "@/components/paginador";
@@ -418,11 +418,6 @@ export default async function ProcesosPage({
 
     </div>
   );
-}
-
-/** Minúsculas y sin tildes, para comparar sin importar cómo se escribió. */
-function normalizar(t: string) {
-  return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 /**

@@ -21,8 +21,13 @@ export function parsePartes(
 
 const MINUSCULAS = new Set(["de", "del", "la", "las", "los", "el", "y", "e", "en", "por", "para"]);
 
+/** Minúsculas y sin tildes, para comparar sin importar cómo se escribió. */
+export function normalizar(t: string) {
+  return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
 /** "WILLIAN JAVIER BORJA RICO" o "gerardo nossa" -> "Willian Javier Borja Rico" (si viene todo en mayúsculas o todo en minúsculas). */
-function nombreLegible(s: string) {
+export function nombreLegible(s: string) {
   const t = s.replace(/\s+/g, " ").trim();
   if (t !== t.toUpperCase() && t !== t.toLowerCase()) return t;
   return t
