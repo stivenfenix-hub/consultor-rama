@@ -310,7 +310,7 @@ export function CampanaFirma({
                 .filter(Boolean)
                 .join(", ") +
               ". " +
-              (canales.whatsapp || canales.correo ? (sic ? "Salen de a poco: unos 28 correos y 25 WhatsApp al día." : "WhatsApp y correos salen de a poco durante el día: no todos al mismo tiempo.") : "")}
+              (canales.whatsapp || canales.correo ? (sic ? "Salen de a poco: unos 30 correos por hora y máximo 25 WhatsApp al día." : "WhatsApp y correos salen de a poco durante el día: no todos al mismo tiempo.") : "")}
         </p>
         <button
           type="button"

@@ -15,12 +15,16 @@ import { sendMail } from "./mailer";
  *   - WhatsApp: por la cola del WhatsApp comercial (pausa de 25 a 70 s entre
  *     mensajes, de 7:01 a.m. a 8 p.m. y con su máximo diario).
  *   - Correo: cola propia ("CorreoCola") que el cron de cada 5 minutos va
- *     vaciando de a 1 o 2, de 8 a.m. a 7 p.m., con un máximo diario (el SMTP
- *     de Hostinger permite pocos correos al día y también los usan los avisos).
+ *     vaciando de a 2 o 3, de 8 a.m. a 7 p.m., con un máximo diario (el
+ *     cupo del buzón también lo usan los avisos).
  */
 
 export const CAMPANA_FIRMA = "firma-gratis";
-export const CORREOS_CAMPANA_DIA = 40;
+/**
+ * El buzón permite 1.000 correos al día (plan pago desde el 4 dic 2026). Las campañas
+ * usan hasta 400; el resto queda para verificaciones, resumen de las 7 a.m., firmas y pagos.
+ */
+export const CORREOS_CAMPANA_DIA = 400;
 const APP_URL = process.env.APP_URL ?? "https://app.estradox.com";
 export const ENLACE_FIRMAS = `${APP_URL}/dashboard/firmas`;
 /**
@@ -80,7 +84,7 @@ El equipo de Estradox`;
  */
 export const CAMPANA_SIC = "sic-lanzamiento";
 /** Correos de la SIC por día: el resto del cupo queda para los automáticos (vencimientos, etc.). */
-const CORREOS_SIC_DIA = 28;
+const CORREOS_SIC_DIA = 300;
 export const ENLACE_SIC = `${APP_URL}/dashboard/sic`;
 
 /** Va en el encabezado del correo, al lado de "Estradox". */
@@ -333,7 +337,7 @@ const horaBogota = () => {
 };
 
 /**
- * Lo llama el cron de cada 5 minutos: envía 1 o 2 correos de campaña, de
+ * Lo llama el cron de cada 5 minutos: envía 2 o 3 correos de campaña, de
  * 8 a.m. a 7 p.m. (Bogotá) y sin pasar el máximo diario.
  * Los de vencimiento de la prueba ("vencido…") salen el mismo día en que vence:
  * de 7 a.m. a 10 p.m., igual que su WhatsApp (28 nov 2026).
@@ -353,7 +357,7 @@ export async function procesarCorreosCampana(): Promise<number> {
   const cabeSic = Number(hoy?.sic ?? 0) < CORREOS_SIC_DIA;
   const quedan = CORREOS_CAMPANA_DIA - Number(hoy?.n ?? 0);
   if (quedan <= 0) return 0;
-  const lote = Math.min(quedan, Math.random() < 0.5 ? 1 : 2);
+  const lote = Math.min(quedan, Math.random() < 0.5 ? 2 : 3);
   const filas = await prisma.$queryRawUnsafe<
     { id: number; para: string; asunto: string; html: string; texto: string; adjunto: string | null; adjuntoNombre: string | null }[]
   >(

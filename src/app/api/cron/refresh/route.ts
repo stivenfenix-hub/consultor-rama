@@ -41,7 +41,7 @@ async function handle(req: NextRequest) {
       console.error("[socios] drive", e);
     }
   });
-  // Campañas del root: 1 o 2 correos por corrida, de a poco durante el día.
+  // Campañas del root: 2 o 3 correos por corrida, de a poco durante el día.
   after(async () => {
     try {
       const { procesarCorreosCampana } = await import("@/lib/campanas");

@@ -66,7 +66,7 @@ export async function enviarCampanaSicAction(
   if (canales.correo) {
     const n = await encolarCorreosFirma(usuarios, textoSic(asunto), textoSic(cuerpo), imagen, CAMPANA_SIC);
     partes.push(
-      `${n} correo(s) en cola (salen de a 1 o 2 cada 5 minutos, de 8 a.m. a 7 p.m.)` +
+      `${n} correo(s) en cola (salen de a 2 o 3 cada 5 minutos, de 8 a.m. a 7 p.m.)` +
         (usuarios.length - n ? `; ${usuarios.length - n} ya lo tenían` : ""),
     );
   }
@@ -134,7 +134,7 @@ export async function enviarCampanaFirmaAction(
   if (canales.correo) {
     const n = await encolarCorreosFirma(usuarios, asunto, cuerpo, imagen);
     partes.push(
-      `${n} correo(s) en cola (salen de a 1 o 2 cada 5 minutos, de 8 a.m. a 7 p.m.)` +
+      `${n} correo(s) en cola (salen de a 2 o 3 cada 5 minutos, de 8 a.m. a 7 p.m.)` +
         (usuarios.length - n ? `; ${usuarios.length - n} ya lo tenían` : ""),
     );
   }
