@@ -4,6 +4,19 @@ import { useActionState } from "react";
 import { BotonConfirmar } from "@/components/boton-confirmar";
 import { agregarSicAction, quitarSicAction } from "./actions";
 
+/** Logo de la entidad, pequeño y sobre blanco (en el tema oscuro no se leería). */
+export function LogoSic() {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/marca/sic.png"
+      alt="Superintendencia de Industria y Comercio"
+      title="Superintendencia de Industria y Comercio"
+      style={{ height: 34, width: "auto", background: "#fff", borderRadius: 6, padding: "4px 8px" }}
+    />
+  );
+}
+
 export function AgregarSic() {
   const [r, accion, pending] = useActionState(agregarSicAction, {});
   return (

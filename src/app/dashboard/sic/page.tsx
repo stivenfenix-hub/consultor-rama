@@ -6,7 +6,7 @@ import { normalizar } from "@/lib/case-detail";
 import { estadoSic, radicadosSic, tituloSic } from "@/lib/sic";
 import { PRECIO_SIC, esSocio, getSuscripcion } from "@/lib/subscription";
 import { DesplegarAgregar } from "../procesos/desplegar-agregar";
-import { AgregarSic } from "./piezas";
+import { AgregarSic, LogoSic } from "./piezas";
 
 export const metadata = { title: "Procesos en la SIC" };
 export const dynamic = "force-dynamic";
@@ -61,7 +61,11 @@ export default async function SicPage({
 
   return (
     <div className="page">
-      <DesplegarAgregar titulo="Procesos en la SIC" abierto={todos.length === 0}>
+      <DesplegarAgregar titulo={
+          <span className="row wrap" style={{ gap: 10 }}>
+            Procesos en la SIC <LogoSic />
+          </span>
+        } abierto={todos.length === 0}>
         <div className="card">
           <h2>Agregar proceso de la SIC</h2>
           <p className="muted small" style={{ marginTop: 0 }}>

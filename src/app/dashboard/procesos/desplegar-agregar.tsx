@@ -11,7 +11,7 @@ export function DesplegarAgregar({
   abierto,
   children,
 }: {
-  titulo: string;
+  titulo: ReactNode;
   abierto: boolean;
   children: ReactNode;
 }) {
