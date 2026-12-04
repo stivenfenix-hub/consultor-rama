@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { MAX_RADICADOS_SIC, agregarRadicadosSic, contarRadicadosSic, quitarRadicadoSic } from "@/lib/sic";
+import { agregarRadicadosSic, quitarRadicadoSic } from "@/lib/sic";
 import { normalizarRadicadoSic } from "@/lib/sic-pdf";
 
 type Resultado = { ok?: string; error?: string };
@@ -22,9 +22,6 @@ export async function agregarSicAction(_: Resultado, form: FormData): Promise<Re
     return { error: `No parece un radicado de la SIC: ${malos.slice(0, 3).join(", ").slice(0, 120)}. Escríbelo con el año y el número, por ejemplo 24-323077.` };
   }
   const radicados = [...new Set(partes.map((p) => normalizarRadicadoSic(p)!))];
-  if ((await contarRadicadosSic(user.id)) + radicados.length > MAX_RADICADOS_SIC) {
-    return { error: `Puedes vigilar hasta ${MAX_RADICADOS_SIC} radicados de la SIC.` };
-  }
   const n = await agregarRadicadosSic(user.id, radicados);
   revalidatePath("/dashboard/sic");
   return n ? { ok: n === 1 ? "Listo: ya vigilamos ese radicado." : `Listo: ya vigilamos ${n} radicados.` } : { ok: "Ya lo tenías en tu lista." };

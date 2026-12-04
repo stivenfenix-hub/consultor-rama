@@ -4,7 +4,7 @@ import { Paginador, POR_PAGINA, paginaDe } from "@/components/paginador";
 import { getCurrentUser } from "@/lib/auth";
 import { normalizar } from "@/lib/case-detail";
 import { estadoSic, radicadosSic, tituloSic } from "@/lib/sic";
-import { esSocio } from "@/lib/subscription";
+import { PRECIO_SIC, esSocio, getSuscripcion } from "@/lib/subscription";
 import { DesplegarAgregar } from "../procesos/desplegar-agregar";
 import { AgregarSic } from "./piezas";
 
@@ -26,7 +26,8 @@ export default async function SicPage({
   if (!user) redirect("/login");
   // Beta: todavía no se le muestra al socio.
   if (user.role !== "admin" && (await esSocio(user.id))) redirect("/dashboard");
-  const [todos, estado] = await Promise.all([radicadosSic(user.id), estadoSic()]);
+  const [todos, estado, sub] = await Promise.all([radicadosSic(user.id), estadoSic(), getSuscripcion(user.id)]);
+  const precio = `$${PRECIO_SIC.toLocaleString("es-CO")}`;
 
   const { filtro: f, pagina: pg, q: qRaw } = await searchParams;
   const q = String(qRaw ?? "").trim().slice(0, 100);
@@ -68,6 +69,18 @@ export default async function SicPage({
             estados y fijaciones en lista que publica la Superintendencia de Industria y Comercio. Si sale alguno, te
             avisamos en el resumen de la mañana.
           </p>
+          {sub.estado !== "admin" && (
+            <p className="small">
+              {sub.estado === "prueba" ? (
+                <>
+                  <b>En tu prueba gratis agrega todos los que quieras, sin costo.</b> Después, cada radicado vale {precio} al
+                  mes y se suma a tu plan.
+                </>
+              ) : (
+                <>Cada radicado vale <b>{precio} al mes</b> y se suma a tu plan.</>
+              )}
+            </p>
+          )}
           <AgregarSic />
         </div>
       </DesplegarAgregar>

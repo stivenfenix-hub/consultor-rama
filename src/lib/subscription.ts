@@ -52,6 +52,9 @@ const COL_PRECIO: Record<MesesPaquete, string> = {
 const LIMITE_DESDE = new Date("2026-11-03T05:00:00Z"); // 3 nov 2026, 00:00 Bogotá
 const INCLUIDOS_DEFAULT = 40;
 const ADICIONAL_DEFAULT = 499;
+// Cada radicado vigilado en la SIC, por mes (COP). Se cobra a todos, también a los
+// usuarios sin límite de procesos; en la prueba gratis no se cobra y no hay tope.
+export const PRECIO_SIC = 999;
 
 export type Plan = {
   precio: number;
@@ -112,6 +115,8 @@ async function ensureSchema() {
   await ensureColumn("BoldPayment", "tipo", "TEXT NOT NULL DEFAULT 'plan'");
   // Adicionales que ya cubre ese pago (por cada mes del paquete). NULL en pagos de antes.
   await ensureColumn("BoldPayment", "adicionales", "INTEGER");
+  // Radicados de la SIC que cubre ese pago (por cada mes del paquete).
+  await ensureColumn("BoldPayment", "sic", "INTEGER NOT NULL DEFAULT 0");
   // Recordatorios enviados de un cobro de adicionales sin pagar (a los 5 y 15 días).
   await ensureColumn("BoldPayment", "recordatorios", "INTEGER NOT NULL DEFAULT 0");
   // Pago de un envío de Firma Electrónica (tipo "firma"): el documento que paga.
@@ -249,6 +254,9 @@ export type UsoProcesos = {
   precioAdicional: number;
   /** Lo que suman los adicionales por mes. */
   valorMes: number;
+  /** Radicados de la SIC que se le cobran (0 para admin y socios) y lo que suman por mes. */
+  sic: number;
+  valorSic: number;
   /**
    * Pagó un paquete de varios meses que sigue vigente: los adicionales que ya
    * pagó van hasta el final del paquete; los que agregue después se cobran mes a mes.
@@ -261,6 +269,8 @@ export type UsoProcesos = {
     porCobrar: number;
     /** Valor de cada corte mensual (porCobrar × precio). */
     valorCorte: number;
+    /** Radicados de la SIC agregados después de pagar: también se cobran en cada corte. */
+    sicPorCobrar: number;
     /** Próximo corte mensual (null: el próximo cobro es la renovación). */
     proximoCorte: Date | null;
   };
@@ -274,15 +284,15 @@ function sumarMeses(d: Date, n: number) {
   return x;
 }
 
-type PaqueteVigente = { meses: number; paidAt: Date; cubiertos: number };
+type PaqueteVigente = { meses: number; paidAt: Date; cubiertos: number; sic: number };
 
 /** Último paquete pagado de varios meses que sigue vigente, con los adicionales que cubre. */
 async function paqueteVigente(userId: string, plan: Plan): Promise<PaqueteVigente | null> {
   await ensureSchema();
   const [p] = await prisma.$queryRawUnsafe<
-    { meses: number; paidAt: Date; amount: number; adicionales: number | null; paidUntil: Date | null }[]
+    { meses: number; paidAt: Date; amount: number; adicionales: number | null; sic: number; paidUntil: Date | null }[]
   >(
-    `SELECT b.meses, b."paidAt", b.amount, b.adicionales, u."paidUntil"
+    `SELECT b.meses, b."paidAt", b.amount, b.adicionales, b.sic, u."paidUntil"
      FROM "BoldPayment" b JOIN "User" u ON u.id = b."userId"
      WHERE b."userId" = $1 AND b.status = 'PAID' AND b.tipo = 'plan' AND b."paidAt" IS NOT NULL
      ORDER BY b."paidAt" DESC LIMIT 1`,
@@ -293,7 +303,7 @@ async function paqueteVigente(userId: string, plan: Plan): Promise<PaqueteVigent
   const base = plan.paquetes.find((x) => x.meses === p.meses)?.precio ?? 0;
   const cubiertos =
     p.adicionales ?? Math.max(0, Math.round((p.amount - base) / (plan.precioAdicional * p.meses)));
-  return { meses: p.meses, paidAt: new Date(p.paidAt), cubiertos };
+  return { meses: p.meses, paidAt: new Date(p.paidAt), cubiertos, sic: p.sic };
 }
 
 /**
@@ -317,7 +327,13 @@ export async function usoProcesos(userId: string): Promise<UsoProcesos> {
      FROM "User" u WHERE u.id = $1`,
     userId,
   );
-  const limitado = !!u && u.role !== "admin" && !(await esSocio(userId)) && new Date(u.createdAt) >= LIMITE_DESDE;
+  const seCobra = !!u && u.role !== "admin" && !(await esSocio(userId));
+  const limitado = seCobra && new Date(u.createdAt) >= LIMITE_DESDE;
+  let sic = 0;
+  if (seCobra) {
+    const { contarRadicadosSic } = await import("./sic");
+    sic = await contarRadicadosSic(userId).catch(() => 0);
+  }
   // Los radicados que solo están en estados electrónicos también cuentan.
   let soloEstados = 0;
   if (limitado) {
@@ -329,7 +345,7 @@ export async function usoProcesos(userId: string): Promise<UsoProcesos> {
 
   let prepago: UsoProcesos["prepago"] = null;
   let cobroPendiente: UsoProcesos["cobroPendiente"] = null;
-  if (limitado) {
+  if (seCobra) {
     const paq = await paqueteVigente(userId, plan).catch(() => null);
     if (paq) {
       const [u2] = await prisma.$queryRawUnsafe<{ paidUntil: Date }[]>(
@@ -342,6 +358,7 @@ export async function usoProcesos(userId: string): Promise<UsoProcesos> {
         cubiertos: paq.cubiertos,
         porCobrar,
         valorCorte: porCobrar * plan.precioAdicional,
+        sicPorCobrar: Math.max(0, sic - paq.sic),
         proximoCorte: cortes(paq.paidAt, new Date(u2.paidUntil)).find((c) => c.getTime() > Date.now()) ?? null,
       };
     }
@@ -360,6 +377,8 @@ export async function usoProcesos(userId: string): Promise<UsoProcesos> {
     adicionales,
     precioAdicional: plan.precioAdicional,
     valorMes: adicionales * plan.precioAdicional,
+    sic,
+    valorSic: sic * PRECIO_SIC,
     prepago,
     cobroPendiente,
   };
@@ -369,8 +388,8 @@ export async function usoProcesos(userId: string): Promise<UsoProcesos> {
 const MIN_COBRO = 1000;
 
 /**
- * Cobro mensual de los procesos adicionales de quien pagó varios meses por
- * adelantado (cron horario). En cada corte mensual, los adicionales que no
+ * Cobro mensual de los procesos adicionales y los radicados de la SIC de quien pagó
+ * varios meses por adelantado (cron horario). En cada corte mensual, los que no
  * cubría su paquete quedan en "AdicionalMes"; si lo pendiente llega al mínimo
  * de Bold se genera un link y se le avisa (correo, notificación y campana).
  * Lo que no alcanza el mínimo se suma al mes siguiente o a la renovación.
@@ -381,8 +400,7 @@ export async function cobrarAdicionalesMensuales(): Promise<number> {
   const plan = await getPlan();
   const us = await prisma.$queryRawUnsafe<{ id: string; email: string; paidUntil: Date }[]>(
     `SELECT id, email, "paidUntil" FROM "User"
-     WHERE role <> 'admin' AND NOT coalesce(socio, false) AND "createdAt" >= $1 AND "paidUntil" > now()`,
-    LIMITE_DESDE,
+     WHERE role <> 'admin' AND NOT coalesce(socio, false) AND "paidUntil" > now()`,
   );
   let cobros = 0;
   for (const u of us) {
@@ -396,14 +414,15 @@ export async function cobrarAdicionalesMensuales(): Promise<number> {
       if (!corte || Date.now() - corte.getTime() > 7 * DIA_MS) continue;
       const uso = await usoProcesos(u.id);
       const porCobrar = Math.max(0, uso.adicionales - paq.cubiertos);
-      if (porCobrar === 0) continue;
+      const sic = Math.max(0, uso.sic - paq.sic);
+      if (porCobrar + sic === 0) continue;
       const nuevo = await prisma.$executeRawUnsafe(
         `INSERT INTO "AdicionalMes" ("userId", corte, adicionales, valor) VALUES ($1, $2, $3, $4)
          ON CONFLICT DO NOTHING`,
         u.id,
         corte,
-        porCobrar,
-        porCobrar * plan.precioAdicional,
+        porCobrar + sic,
+        porCobrar * plan.precioAdicional + sic * PRECIO_SIC,
       );
       if (nuevo !== 1) continue;
       const pend = await adicionalesSinCobrar(u.id);
@@ -411,7 +430,7 @@ export async function cobrarAdicionalesMensuales(): Promise<number> {
       const link = await crearLinkBold({
         email: u.email,
         valor: pend.valor,
-        descripcion: `Estradox - ${porCobrar} proceso(s) adicional(es) · mes desde el ${fechaCorta(corte)}`,
+        descripcion: `Estradox - ${porCobrar + sic} proceso(s) adicional(es) · mes desde el ${fechaCorta(corte)}`,
       });
       await prisma.$executeRawUnsafe(
         `INSERT INTO "BoldPayment" (id, "userId", amount, status, url, meses, tipo, adicionales)
@@ -420,7 +439,7 @@ export async function cobrarAdicionalesMensuales(): Promise<number> {
         u.id,
         pend.valor,
         link.url,
-        porCobrar,
+        porCobrar + sic,
       );
       await prisma.$executeRawUnsafe(
         `UPDATE "AdicionalMes" SET "paymentId" = $2 WHERE "userId" = $1 AND corte = ANY($3::timestamptz[])`,
@@ -430,6 +449,7 @@ export async function cobrarAdicionalesMensuales(): Promise<number> {
       );
       await avisarCobroAdicionales(u.id, u.email, {
         porCobrar,
+        sic,
         cubiertos: paq.cubiertos,
         meses: paq.meses,
         total: uso.total,
@@ -517,6 +537,8 @@ async function avisarCobroAdicionales(
   email: string,
   d: {
     porCobrar: number;
+    /** Radicados de la SIC por cobrar este mes. */
+    sic: number;
     cubiertos: number;
     meses: number;
     total: number;
@@ -528,12 +550,17 @@ async function avisarCobroAdicionales(
 ) {
   const pesos = (n: number) => `$${n.toLocaleString("es-CO")}`;
   const pagados = d.incluidos + d.cubiertos;
-  const titulo = `📋 Cobro de ${d.porCobrar} proceso(s) adicional(es): ${pesos(d.valor)}`;
+  const titulo = `📋 Cobro de ${d.porCobrar + d.sic} proceso(s) adicional(es): ${pesos(d.valor)}`;
   const cuerpo =
-    `Tu plan de ${d.meses} meses cubre ${pagados} procesos (${d.incluidos} incluidos` +
-    (d.cubiertos ? ` + ${d.cubiertos} adicionales que pagaste` : "") +
-    `) y hoy tienes ${d.total}. Los ${d.porCobrar} de más valen ${pesos(d.precio)} c/u al mes: ` +
-    `${pesos(d.valor)} este mes. Mientras los tengas, se cobran cada mes; si eliminas los que ya no necesitas, no se cobran.`;
+    (d.porCobrar
+      ? `Tu plan de ${d.meses} meses cubre ${pagados} procesos (${d.incluidos} incluidos` +
+        (d.cubiertos ? ` + ${d.cubiertos} adicionales que pagaste` : "") +
+        `) y hoy tienes ${d.total}. Los ${d.porCobrar} de más valen ${pesos(d.precio)} c/u al mes. `
+      : "") +
+    (d.sic
+      ? `Agregaste ${d.sic} radicado(s) de la SIC después de pagar tu plan de ${d.meses} meses, a ${pesos(PRECIO_SIC)} c/u al mes. `
+      : "") +
+    `El cobro de este mes es de ${pesos(d.valor)}. Mientras los tengas, se cobran cada mes; si eliminas los que ya no necesitas, no se cobran.`;
   const { sendPushToUser } = await import("./push");
   await sendPushToUser(userId, { title: titulo, body: cuerpo, url: "/dashboard/suscripcion", tag: "cobro-adicionales" });
   const { sendMail } = await import("./mailer");
@@ -544,10 +571,11 @@ async function avisarCobroAdicionales(
     html: `<div style="font-family:Arial,sans-serif;font-size:15px;color:#222;max-width:560px">
       <p>${cuerpo}</p>
       <table style="border-collapse:collapse;margin:12px 0;font-size:14px">
-        <tr><td style="padding:4px 12px 4px 0">Procesos incluidos en tu plan</td><td><b>${d.incluidos}</b></td></tr>
-        ${d.cubiertos ? `<tr><td style="padding:4px 12px 4px 0">Adicionales ya pagados con tu plan</td><td><b>${d.cubiertos}</b></td></tr>` : ""}
-        <tr><td style="padding:4px 12px 4px 0">Procesos que tienes hoy</td><td><b>${d.total}</b></td></tr>
-        <tr><td style="padding:4px 12px 4px 0">Adicionales por cobrar este mes</td><td><b>${d.porCobrar} × ${pesos(d.precio)}</b></td></tr>
+        ${d.porCobrar ? `<tr><td style="padding:4px 12px 4px 0">Procesos incluidos en tu plan</td><td><b>${d.incluidos}</b></td></tr>` : ""}
+        ${d.porCobrar && d.cubiertos ? `<tr><td style="padding:4px 12px 4px 0">Adicionales ya pagados con tu plan</td><td><b>${d.cubiertos}</b></td></tr>` : ""}
+        ${d.porCobrar ? `<tr><td style="padding:4px 12px 4px 0">Procesos que tienes hoy</td><td><b>${d.total}</b></td></tr>
+        <tr><td style="padding:4px 12px 4px 0">Adicionales por cobrar este mes</td><td><b>${d.porCobrar} × ${pesos(d.precio)}</b></td></tr>` : ""}
+        ${d.sic ? `<tr><td style="padding:4px 12px 4px 0">Radicados de la SIC por cobrar este mes</td><td><b>${d.sic} × ${pesos(PRECIO_SIC)}</b></td></tr>` : ""}
         <tr><td style="padding:4px 12px 4px 0">Total</td><td><b>${pesos(d.valor)}</b></td></tr>
       </table>
       <p><a href="${d.url}" style="display:inline-block;background:#1d4ed8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Pagar ${pesos(d.valor)}</a></p>
@@ -786,31 +814,36 @@ export async function crearLinkDePago(user: { id: string; email: string }, meses
   await ensureSchema();
   const plan = await getPlan();
   const base = plan.paquetes.find((p) => p.meses === meses)?.precio ?? plan.precio;
-  // Procesos adicionales (sobre los incluidos) por cada mes del paquete, más los
+  // Procesos adicionales (sobre los incluidos) y radicados de la SIC por cada mes del paquete, más los
   // meses de adicionales que quedaron sin cobrar (por no llegar al mínimo de Bold).
   const uso = await usoProcesos(user.id);
   const atrasados = await adicionalesSinCobrar(user.id);
-  const extra = uso.valorMes * meses + atrasados.valor;
+  const extra = (uso.valorMes + uso.valorSic) * meses + atrasados.valor;
+  const sumados = [
+    uso.adicionales && `${uso.adicionales} proceso(s) adicional(es)`,
+    uso.sic && `${uso.sic} en la SIC`,
+  ].filter(Boolean);
   const precio = base + extra;
   const plazo = meses === 1 ? "Plan 1 mes" : `Plan ${meses} meses`;
   const link = await crearLinkBold({
     email: user.email,
     valor: precio,
-    descripcion: uso.adicionales
-      ? `Estradox - ${plazo} + ${uso.adicionales} proceso(s) adicional(es)`
+    descripcion: sumados.length
+      ? `Estradox - ${plazo} + ${sumados.join(" + ")}`
       : atrasados.valor
         ? `Estradox - ${plazo} + adicionales de meses anteriores`
         : `Estradox - ${plazo}`,
   });
   await prisma.$executeRawUnsafe(
-    `INSERT INTO "BoldPayment" (id, "userId", amount, status, url, meses, tipo, adicionales)
-     VALUES ($1, $2, $3, 'ACTIVE', $4, $5, 'plan', $6)`,
+    `INSERT INTO "BoldPayment" (id, "userId", amount, status, url, meses, tipo, adicionales, sic)
+     VALUES ($1, $2, $3, 'ACTIVE', $4, $5, 'plan', $6, $7)`,
     link.id,
     user.id,
     precio,
     link.url,
     meses,
     uso.adicionales,
+    uso.sic,
   );
   await guardarDatosMeta(link.id);
   if (atrasados.cortes.length) {
@@ -1113,8 +1146,10 @@ export async function ofertaRelampago(
 
     const anual = plan.paquetes.find((p) => p.meses === 12)?.precio;
     if (!anual) return null;
+    // El mismo total que cobra el link de pago (con adicionales y radicados de la SIC).
+    const uso = await usoProcesos(userId);
     return {
-      precio: anual,
+      precio: anual + (uso.valorMes + uso.valorSic) * 12,
       ahorro: plan.precio * 12 - anual,
       diasUsados,
       diasRestantes: sub.diasRestantes,

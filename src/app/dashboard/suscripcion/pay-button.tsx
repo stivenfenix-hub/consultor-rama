@@ -17,6 +17,8 @@ export function PricingCards({
   accion,
   extraMes = 0,
   adicionales = 0,
+  sic = 0,
+  sicMes = 0,
   incluidos = null,
   precioAdicional = 0,
 }: {
@@ -30,6 +32,9 @@ export function PricingCards({
   /** Valor por mes de los procesos adicionales (se suma a cada paquete × meses). */
   extraMes?: number;
   adicionales?: number;
+  /** Radicados de la SIC y lo que suman por mes (también × meses). */
+  sic?: number;
+  sicMes?: number;
 }) {
   const [state, formAction, pending] = useActionState(pagarSuscripcionAction, {});
   const [elegido, setElegido] = useState<number | null>(null);
@@ -78,11 +83,14 @@ export function PricingCards({
                   </span>
                 </div>
               )}
-              {extraMes > 0 && (
+              {extraMes + sicMes > 0 && (
                 <div className="small" style={{ marginTop: 6 }}>
-                  + {pesos(extraMes * p.meses)} por {adicionales} proceso(s) adicional(es)
+                  {extraMes > 0 && (
+                    <div>+ {pesos(extraMes * p.meses)} por {adicionales} proceso(s) adicional(es)</div>
+                  )}
+                  {sicMes > 0 && <div>+ {pesos(sicMes * p.meses)} por {sic} proceso(s) en la SIC</div>}
                   <div>
-                    <b>Total: {pesos(p.precio + extraMes * p.meses)}</b>
+                    <b>Total: {pesos(p.precio + (extraMes + sicMes) * p.meses)}</b>
                   </div>
                 </div>
               )}

@@ -14,7 +14,6 @@ import { SIC_BASE, hojasDelRadicado, leerListado, leerPdfSic } from "./sic-pdf";
 // cron de Hostinger porque son pocas peticiones (el listado cada media hora y cada
 // PDF una sola vez) a un sitio distinto de la Rama.
 
-export const MAX_RADICADOS_SIC = 100;
 const CADA_MIN = 30;
 const UA = "Mozilla/5.0 (compatible; Estradox)";
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -29,6 +28,8 @@ export const asegurarTablasSic = () =>
         "revisadoAt" TIMESTAMPTZ,
         "ultimoError" TEXT
       )`);
+    // Publicaciones del listado que aún no se han leído (para el panel del root).
+    await prisma.$executeRawUnsafe(`ALTER TABLE "SicControl" ADD COLUMN IF NOT EXISTS pendientes INTEGER NOT NULL DEFAULT 0`);
     await prisma.$executeRawUnsafe(`INSERT INTO "SicControl" (id) VALUES (1) ON CONFLICT DO NOTHING`);
     await prisma.$executeRawUnsafe(`
       CREATE TABLE IF NOT EXISTS "SicPublicacion" (
@@ -104,7 +105,9 @@ export async function revisarSic(): Promise<{ nuevas: number } | null> {
       ).map((p) => p.url),
     );
     // De la más antigua a la más nueva, para que los id queden en orden.
-    for (const p of listado.filter((x) => !ya.has(x.url)).reverse()) {
+    const porLeer = listado.filter((x) => !ya.has(x.url)).reverse();
+    await prisma.$executeRawUnsafe(`UPDATE "SicControl" SET pendientes = $1 WHERE id = 1`, porLeer.length);
+    for (const p of porLeer) {
       await espera(2_000);
       const filas = await leerPdfSic(new Uint8Array(await (await pedir(p.url)).arrayBuffer()), p.tipo);
       if (!filas.length) throw new Error(`${p.titulo}: no se encontró ningún radicado en el PDF`);
@@ -123,6 +126,7 @@ export async function revisarSic(): Promise<{ nuevas: number } | null> {
         p.fecha,
         JSON.stringify(filas),
       );
+      await prisma.$executeRawUnsafe(`UPDATE "SicControl" SET pendientes = greatest(0, pendientes - 1) WHERE id = 1`);
       nuevas++;
     }
     await prisma.$executeRawUnsafe(`UPDATE "SicControl" SET "revisadoAt" = now(), "ultimoError" = NULL WHERE id = 1`);
@@ -147,6 +151,38 @@ export async function estadoSic() {
      WHERE c.id = 1`,
   );
   return c ?? null;
+}
+
+/** Resumen para el Panel admin: publicaciones de las últimas 24 horas y lo que se factura. */
+export async function resumenSic() {
+  await asegurarTablasSic();
+  const [r] = await prisma.$queryRawUnsafe<
+    {
+      revisadoAt: Date | null;
+      proximaAt: Date;
+      ultimoError: string | null;
+      pendientes: number;
+      revisadas: number;
+      encontrados: number;
+      porAvisar: number;
+      radicados: number;
+      usuarios: number;
+      facturables: number;
+    }[]
+  >(
+    `SELECT c."revisadoAt", c."proximaAt", c."ultimoError", c.pendientes,
+       (SELECT count(*)::int FROM "SicPublicacion" WHERE "createdAt" > now() - interval '24 hours') AS revisadas,
+       (SELECT count(*)::int FROM "SicRadicado" r JOIN "SicEntrada" e ON e.radicado = r.radicado
+          JOIN "SicPublicacion" p ON p.id = e."publicacionId" WHERE p."createdAt" > now() - interval '24 hours') AS encontrados,
+       (SELECT count(*)::int FROM "SicRadicado" r JOIN "SicEntrada" e ON e.radicado = r.radicado
+          WHERE e."publicacionId" > greatest(r."avisadoHasta", r."vistoHasta")) AS "porAvisar",
+       (SELECT count(DISTINCT radicado)::int FROM "SicRadicado") AS radicados,
+       (SELECT count(DISTINCT "userId")::int FROM "SicRadicado") AS usuarios,
+       (SELECT count(*)::int FROM "SicRadicado" r JOIN "User" u ON u.id = r."userId"
+          WHERE u.role <> 'admin' AND NOT coalesce(u.socio, false) AND u."paidUntil" > now()) AS facturables
+     FROM "SicControl" c WHERE c.id = 1`,
+  );
+  return r ?? null;
 }
 
 // ---------- Radicados de cada abogado ----------

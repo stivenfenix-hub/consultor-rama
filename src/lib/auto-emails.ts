@@ -341,16 +341,16 @@ export async function enviarAvisosDeSuscripcion(): Promise<number> {
   const { porVencer, vencidos } = await avisosDeVencimientoPendientes();
   const { precio } = await getPlan();
   const pesos = (n: number) => `$${n.toLocaleString("es-CO")}`;
-  // Valor del mes de cada abogado: el plan más sus procesos adicionales (sobre los incluidos).
+  // Valor del mes de cada abogado: el plan más sus procesos adicionales (sobre los incluidos) y los de la SIC.
   const valorDe = async (userId: string) => {
     const uso = await usoProcesos(userId).catch(() => null);
-    if (!uso?.adicionales) return { precio: pesos(precio), detalle: `${pesos(precio)} COP al mes`, procesos: 0 };
+    if (!uso || uso.valorMes + uso.valorSic === 0) return { precio: pesos(precio), detalle: `${pesos(precio)} COP al mes`, procesos: 0 };
     // Sin desglose (enredaba): solo el total del mes y para cuántos procesos es.
-    const total = precio + uso.valorMes;
+    const total = precio + uso.valorMes + uso.valorSic;
     return {
       precio: pesos(total),
-      detalle: `${pesos(total)} COP al mes para sus ${uso.total} procesos`,
-      procesos: uso.total,
+      detalle: `${pesos(total)} COP al mes para sus ${uso.total + uso.sic} procesos`,
+      procesos: uso.total + uso.sic,
     };
   };
   const fechaTxt = (d: Date) =>

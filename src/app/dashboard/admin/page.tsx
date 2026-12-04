@@ -6,6 +6,8 @@ import { estadoSincronizacion } from "@/lib/sync-queue";
 import { estadoRama } from "@/lib/monitor-rama";
 import { bloqueoPortal, estadoEstadosNoche } from "@/lib/estados";
 import { resumenFirmas } from "@/lib/firmas";
+import { resumenSic } from "@/lib/sic";
+import { PRECIO_SIC } from "@/lib/subscription";
 import { RunSyncButton } from "./run-sync-button";
 
 const TZ = "America/Bogota";
@@ -15,12 +17,13 @@ const hora = (d: Date | string | null) =>
     : "—";
 
 export default async function AdminDashboard() {
-  const [s, sync, rama, estados, firmas] = await Promise.all([
+  const [s, sync, rama, estados, firmas, sic] = await Promise.all([
     getAdminStats(),
     estadoSincronizacion().catch(() => null),
     estadoRama().catch(() => null),
     estadoEstadosNoche().catch(() => null),
     resumenFirmas().catch(() => null),
+    resumenSic().catch(() => null),
   ]);
   // Bloqueos activos del portal de estados (VPS / Hostinger).
   const bloqueos = (
@@ -258,6 +261,36 @@ export default async function AdminDashboard() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {sic && (
+        <section className="card">
+          <h2>Procesos en la SIC</h2>
+          <p className="muted small" style={{ marginTop: 0 }}>
+            Lee los estados y fijaciones en lista de la SIC cada media hora, los días hábiles de 5:00 a.m. a 6:00 p.m., y
+            los cruza con los radicados vigilados. Lo que encuentra sale en el resumen de las 7:00 a.m. {sic.usuarios}{" "}
+            usuario(s) · {sic.radicados} radicado(s) vigilado(s).
+          </p>
+          <div className="stat-grid">
+            <StatTile label="Publicaciones revisadas (24 h)" value={sic.revisadas} accent="var(--green)" />
+            <StatTile label="Por revisar" value={sic.pendientes} />
+            <StatTile label="Con error" value={sic.ultimoError ? 1 : 0} accent={sic.ultimoError ? "var(--amber)" : undefined} />
+            <StatTile label="Encontrados (24 h)" value={sic.encontrados} accent="var(--accent)" />
+          </div>
+          <p className="small" style={{ marginBottom: 0 }}>
+            Última revisión: <b>{hora(sic.revisadoAt)}</b>
+            <span className="muted"> · {sic.porAvisar} hallazgo(s) por avisar en el próximo resumen</span>
+          </p>
+          <p className="small" style={{ margin: "6px 0 0" }}>
+            Facturación: {sic.facturables} radicado(s) de clientes con plan pago × ${PRECIO_SIC} ={" "}
+            <b>${(sic.facturables * PRECIO_SIC).toLocaleString("es-CO")} al mes</b>
+          </p>
+          {sic.ultimoError && (
+            <div className="error small">
+              {sic.ultimoError} · próximo intento: {hora(sic.proximaAt)}
             </div>
           )}
         </section>
