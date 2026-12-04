@@ -63,6 +63,11 @@ async function crearTablas() {
   await ensureColumn("User", "estadosActivo", "BOOLEAN NOT NULL DEFAULT true");
   // Cuentas desactivadas por el root: no se vigilan (ver cuenta-desactivada.ts).
   await ensureColumn("User", "desactivadoAt", "TIMESTAMPTZ");
+  // Las que usa CON_ACCESO (las crea subscription.ts; aquí por si el VPS arranca primero).
+  await ensureColumn("User", "socio", "BOOLEAN NOT NULL DEFAULT false");
+  await ensureColumn("User", "trialEndsAt", "TIMESTAMPTZ");
+  await ensureColumn("User", "paidUntil", "TIMESTAMPTZ");
+  await ensureColumn("SiteSetting", "trialDays", "INTEGER");
   // Estados para todos (7 nov 2026): los nuevos usuarios lo tienen activo y,
   // una sola vez, se activa a todos los que ya existían. El ALTER va aquí
   // dentro porque bloquea la tabla User: no debe correr en cada arranque.
@@ -180,11 +185,29 @@ export async function marcarEstadosAvisados(userId: string) {
 const despachoDe = (radicado: string) => radicado.slice(0, 12);
 
 // ---------- Quién vigila qué ----------
+/**
+ * Cuenta con prueba o plan vigente (mismo criterio que calcular() en subscription.ts).
+ * A las vencidas no se les consultan los estados (4 dic 2026); al pagar vuelven solas.
+ */
+const CON_ACCESO = `(u.role = 'admin' OR coalesce(u.socio, false) OR u."paidUntil" > now()
+  OR coalesce(u."trialEndsAt", u."createdAt" + make_interval(days => coalesce((SELECT "trialDays" FROM "SiteSetting" WHERE id = 'site'), 30))) > now())`;
+
+/**
+ * Al vencerse una cuenta se olvida qué radicados ya se habían cruzado: cuando pague,
+ * se buscan otra vez en los estados guardados y ve los que salieron mientras tanto.
+ */
+async function olvidarCruzadosVencidos() {
+  await prisma.$executeRawUnsafe(
+    `DELETE FROM "EstadoCruzado" ec USING "User" u WHERE u.id = ec."userId" AND (${CON_ACCESO}) IS NOT TRUE`,
+  );
+}
+
 /** Radicados vigilados: los procesos del usuario y los que intentó agregar (aunque la Rama no los tenga). */
 async function seguimientos(filtro: { despacho?: string; userId?: string } = {}) {
   await asegurarTablas();
   // Las páginas de un abogado piden solo lo suyo (antes traían los de todos).
-  const deUsuario = filtro.userId ? `AND u.id = $1` : "";
+  // Para todos: solo cuentas con prueba o plan vigente.
+  const deUsuario = filtro.userId ? `AND u.id = $1` : `AND ${CON_ACCESO}`;
   const filas = await prisma.$queryRawUnsafe<{ userId: string; radicado: string }[]>(
     `SELECT DISTINCT r."userId", r.radicado FROM (
        SELECT c."userId", c.radicado FROM "Case" c JOIN "User" u ON u.id = c."userId" WHERE u."estadosActivo" AND u."desactivadoAt" IS NULL ${deUsuario}
@@ -691,6 +714,7 @@ export async function revisarEstados(opts: { forzar?: boolean } = {}) {
   const inicio = Date.now();
   const info: Record<string, unknown>[] = [];
   try {
+    await olvidarCruzadosVencidos();
     const segs = await seguimientos();
     const despachos = [...new Set(segs.map((s) => despachoDe(s.radicado)))];
     if (despachos.length === 0) return { despachos: 0 };
