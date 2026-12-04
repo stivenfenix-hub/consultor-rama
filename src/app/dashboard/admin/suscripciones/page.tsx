@@ -76,6 +76,7 @@ export default async function SuscripcionesAdmin({
           diasPrueba={plan.diasPrueba}
           procesosIncluidos={plan.procesosIncluidos}
           precioAdicional={plan.precioAdicional}
+          precioSic={plan.precioSic}
         />
       </div>
 

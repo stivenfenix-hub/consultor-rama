@@ -54,7 +54,7 @@ const INCLUIDOS_DEFAULT = 40;
 const ADICIONAL_DEFAULT = 499;
 // Cada radicado vigilado en la SIC, por mes (COP). Se cobra a todos, también a los
 // usuarios sin límite de procesos; en la prueba gratis no se cobra y no hay tope.
-export const PRECIO_SIC = 999;
+const SIC_DEFAULT = 999;
 
 export type Plan = {
   precio: number;
@@ -63,6 +63,8 @@ export type Plan = {
   procesosIncluidos: number;
   /** Valor por proceso adicional y por mes (COP). */
   precioAdicional: number;
+  /** Valor por radicado vigilado en la SIC y por mes (COP). */
+  precioSic: number;
 };
 export const PLAN_DEFAULTS: Plan = {
   precio: PRECIOS_DEFAULT[1],
@@ -70,6 +72,7 @@ export const PLAN_DEFAULTS: Plan = {
   paquetes: MESES_PAQUETES.map((meses) => ({ meses, precio: PRECIOS_DEFAULT[meses] })),
   procesosIncluidos: INCLUIDOS_DEFAULT,
   precioAdicional: ADICIONAL_DEFAULT,
+  precioSic: SIC_DEFAULT,
 };
 
 export function esMesesPaquete(n: number): n is MesesPaquete {
@@ -96,6 +99,7 @@ async function ensureSchema() {
   await ensureColumn("SiteSetting", "trialDays", "INTEGER");
   await ensureColumn("SiteSetting", "procesosIncluidos", "INTEGER");
   await ensureColumn("SiteSetting", "precioAdicional", "INTEGER");
+  await ensureColumn("SiteSetting", "precioSic", "INTEGER");
   // Cuántos adicionales ya se le avisaron (para avisar solo cuando sube).
   await ensureColumn("User", "adicionalesAvisados", "INTEGER NOT NULL DEFAULT 0");
   await prisma.$executeRawUnsafe(`
@@ -172,7 +176,7 @@ export async function getPlan(): Promise<Plan> {
     await ensureSchema();
     const cols = MESES_PAQUETES.map((m) => `"${COL_PRECIO[m]}" AS p${m}`).join(", ");
     const rows = await prisma.$queryRawUnsafe<Record<string, number | null>[]>(
-      `SELECT ${cols}, "trialDays" AS d, "procesosIncluidos" AS inc, "precioAdicional" AS adi
+      `SELECT ${cols}, "trialDays" AS d, "procesosIncluidos" AS inc, "precioAdicional" AS adi, "precioSic" AS sic
        FROM "SiteSetting" WHERE id = 'site'`,
     );
     const r = rows[0] ?? {};
@@ -186,6 +190,7 @@ export async function getPlan(): Promise<Plan> {
       paquetes,
       procesosIncluidos: r.inc ?? INCLUIDOS_DEFAULT,
       precioAdicional: r.adi ?? ADICIONAL_DEFAULT,
+      precioSic: r.sic ?? SIC_DEFAULT,
     };
   } catch {
     return PLAN_DEFAULTS;
@@ -195,7 +200,7 @@ export async function getPlan(): Promise<Plan> {
 export async function savePlan(
   precios: Record<MesesPaquete, number>,
   diasPrueba: number,
-  procesos?: { incluidos: number; adicional: number },
+  procesos?: { incluidos: number; adicional: number; sic: number },
 ) {
   await ensureSchema();
   await prisma.siteSetting.upsert({
@@ -211,9 +216,10 @@ export async function savePlan(
   );
   if (procesos) {
     await prisma.$executeRawUnsafe(
-      `UPDATE "SiteSetting" SET "procesosIncluidos" = $1, "precioAdicional" = $2 WHERE id = 'site'`,
+      `UPDATE "SiteSetting" SET "procesosIncluidos" = $1, "precioAdicional" = $2, "precioSic" = $3 WHERE id = 'site'`,
       procesos.incluidos,
       procesos.adicional,
+      procesos.sic,
     );
   }
 }
@@ -256,6 +262,7 @@ export type UsoProcesos = {
   valorMes: number;
   /** Radicados de la SIC que se le cobran (0 para admin y socios) y lo que suman por mes. */
   sic: number;
+  precioSic: number;
   valorSic: number;
   /**
    * Pagó un paquete de varios meses que sigue vigente: los adicionales que ya
@@ -378,7 +385,8 @@ export async function usoProcesos(userId: string): Promise<UsoProcesos> {
     precioAdicional: plan.precioAdicional,
     valorMes: adicionales * plan.precioAdicional,
     sic,
-    valorSic: sic * PRECIO_SIC,
+    precioSic: plan.precioSic,
+    valorSic: sic * plan.precioSic,
     prepago,
     cobroPendiente,
   };
@@ -422,7 +430,7 @@ export async function cobrarAdicionalesMensuales(): Promise<number> {
         u.id,
         corte,
         porCobrar + sic,
-        porCobrar * plan.precioAdicional + sic * PRECIO_SIC,
+        porCobrar * plan.precioAdicional + sic * plan.precioSic,
       );
       if (nuevo !== 1) continue;
       const pend = await adicionalesSinCobrar(u.id);
@@ -455,6 +463,7 @@ export async function cobrarAdicionalesMensuales(): Promise<number> {
         total: uso.total,
         incluidos: uso.incluidos,
         precio: plan.precioAdicional,
+        precioSic: plan.precioSic,
         valor: pend.valor,
         url: link.url,
       });
@@ -539,6 +548,7 @@ async function avisarCobroAdicionales(
     porCobrar: number;
     /** Radicados de la SIC por cobrar este mes. */
     sic: number;
+    precioSic: number;
     cubiertos: number;
     meses: number;
     total: number;
@@ -558,7 +568,7 @@ async function avisarCobroAdicionales(
         `) y hoy tienes ${d.total}. Los ${d.porCobrar} de más valen ${pesos(d.precio)} c/u al mes. `
       : "") +
     (d.sic
-      ? `Agregaste ${d.sic} radicado(s) de la SIC después de pagar tu plan de ${d.meses} meses, a ${pesos(PRECIO_SIC)} c/u al mes. `
+      ? `Agregaste ${d.sic} radicado(s) de la SIC después de pagar tu plan de ${d.meses} meses, a ${pesos(d.precioSic)} c/u al mes. `
       : "") +
     `El cobro de este mes es de ${pesos(d.valor)}. Mientras los tengas, se cobran cada mes; si eliminas los que ya no necesitas, no se cobran.`;
   const { sendPushToUser } = await import("./push");
@@ -575,7 +585,7 @@ async function avisarCobroAdicionales(
         ${d.porCobrar && d.cubiertos ? `<tr><td style="padding:4px 12px 4px 0">Adicionales ya pagados con tu plan</td><td><b>${d.cubiertos}</b></td></tr>` : ""}
         ${d.porCobrar ? `<tr><td style="padding:4px 12px 4px 0">Procesos que tienes hoy</td><td><b>${d.total}</b></td></tr>
         <tr><td style="padding:4px 12px 4px 0">Adicionales por cobrar este mes</td><td><b>${d.porCobrar} × ${pesos(d.precio)}</b></td></tr>` : ""}
-        ${d.sic ? `<tr><td style="padding:4px 12px 4px 0">Radicados de la SIC por cobrar este mes</td><td><b>${d.sic} × ${pesos(PRECIO_SIC)}</b></td></tr>` : ""}
+        ${d.sic ? `<tr><td style="padding:4px 12px 4px 0">Radicados de la SIC por cobrar este mes</td><td><b>${d.sic} × ${pesos(d.precioSic)}</b></td></tr>` : ""}
         <tr><td style="padding:4px 12px 4px 0">Total</td><td><b>${pesos(d.valor)}</b></td></tr>
       </table>
       <p><a href="${d.url}" style="display:inline-block;background:#1d4ed8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Pagar ${pesos(d.valor)}</a></p>

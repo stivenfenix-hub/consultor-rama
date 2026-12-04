@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  PRECIO_SIC,
   boldConfigurado,
   getPlan,
   getSuscripcion,
@@ -146,7 +145,7 @@ export default async function SuscripcionPage({
         )}
         {uso.sic > 0 && (
           <div className="small" style={{ marginTop: 8 }}>
-            <b>Procesos en la SIC:</b> tienes {uso.sic} a {pesos(PRECIO_SIC)} c/u al mes: <b>+{pesos(uso.valorSic)}/mes</b>
+            <b>Procesos en la SIC:</b> tienes {uso.sic} a {pesos(uso.precioSic)} c/u al mes: <b>+{pesos(uso.valorSic)}/mes</b>
             {!uso.prepago ? (
               <>, que se suman a {sub.estado === "prueba" ? "tu primer pago (en la prueba no se cobra)" : "tu próximo pago"}.</>
             ) : uso.prepago.sicPorCobrar === 0 ? (
@@ -154,7 +153,7 @@ export default async function SuscripcionPage({
             ) : (
               <>
                 . Agregaste {uso.prepago.sicPorCobrar} después de pagar tu plan: son{" "}
-                <b>{pesos(uso.prepago.sicPorCobrar * PRECIO_SIC)} cada mes</b>
+                <b>{pesos(uso.prepago.sicPorCobrar * uso.precioSic)} cada mes</b>
                 {uso.prepago.proximoCorte
                   ? `, y el próximo cobro es el ${fecha(uso.prepago.proximoCorte)}.`
                   : ", que se suman a tu renovación."}

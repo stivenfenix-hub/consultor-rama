@@ -7,7 +7,7 @@ import { estadoRama } from "@/lib/monitor-rama";
 import { bloqueoPortal, estadoEstadosNoche } from "@/lib/estados";
 import { resumenFirmas } from "@/lib/firmas";
 import { resumenSic } from "@/lib/sic";
-import { PRECIO_SIC } from "@/lib/subscription";
+import { getPlan } from "@/lib/subscription";
 import { RunSyncButton } from "./run-sync-button";
 
 const TZ = "America/Bogota";
@@ -17,13 +17,14 @@ const hora = (d: Date | string | null) =>
     : "—";
 
 export default async function AdminDashboard() {
-  const [s, sync, rama, estados, firmas, sic] = await Promise.all([
+  const [s, sync, rama, estados, firmas, sic, { precioSic }] = await Promise.all([
     getAdminStats(),
     estadoSincronizacion().catch(() => null),
     estadoRama().catch(() => null),
     estadoEstadosNoche().catch(() => null),
     resumenFirmas().catch(() => null),
     resumenSic().catch(() => null),
+    getPlan(),
   ]);
   // Bloqueos activos del portal de estados (VPS / Hostinger).
   const bloqueos = (
@@ -285,8 +286,8 @@ export default async function AdminDashboard() {
             <span className="muted"> · {sic.porAvisar} hallazgo(s) por avisar en el próximo resumen</span>
           </p>
           <p className="small" style={{ margin: "6px 0 0" }}>
-            Facturación: {sic.facturables} radicado(s) de clientes con plan pago × ${PRECIO_SIC} ={" "}
-            <b>${(sic.facturables * PRECIO_SIC).toLocaleString("es-CO")} al mes</b>
+            Facturación: {sic.facturables} radicado(s) de clientes con plan pago × ${precioSic.toLocaleString("es-CO")} ={" "}
+            <b>${(sic.facturables * precioSic).toLocaleString("es-CO")} al mes</b>
           </p>
           {sic.ultimoError && (
             <div className="error small">

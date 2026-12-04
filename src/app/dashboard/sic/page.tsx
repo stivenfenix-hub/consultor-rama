@@ -4,7 +4,7 @@ import { Paginador, POR_PAGINA, paginaDe } from "@/components/paginador";
 import { getCurrentUser } from "@/lib/auth";
 import { normalizar } from "@/lib/case-detail";
 import { estadoSic, radicadosSic, tituloSic } from "@/lib/sic";
-import { PRECIO_SIC, esSocio, getSuscripcion } from "@/lib/subscription";
+import { esSocio, getPlan, getSuscripcion } from "@/lib/subscription";
 import { DesplegarAgregar } from "../procesos/desplegar-agregar";
 import { AgregarSic, LogoSic } from "./piezas";
 
@@ -26,8 +26,13 @@ export default async function SicPage({
   if (!user) redirect("/login");
   // Beta: todavía no se le muestra al socio.
   if (user.role !== "admin" && (await esSocio(user.id))) redirect("/dashboard");
-  const [todos, estado, sub] = await Promise.all([radicadosSic(user.id), estadoSic(), getSuscripcion(user.id)]);
-  const precio = `$${PRECIO_SIC.toLocaleString("es-CO")}`;
+  const [todos, estado, sub, plan] = await Promise.all([
+    radicadosSic(user.id),
+    estadoSic(),
+    getSuscripcion(user.id),
+    getPlan(),
+  ]);
+  const precio = `$${plan.precioSic.toLocaleString("es-CO")}`;
 
   const { filtro: f, pagina: pg, q: qRaw } = await searchParams;
   const q = String(qRaw ?? "").trim().slice(0, 100);

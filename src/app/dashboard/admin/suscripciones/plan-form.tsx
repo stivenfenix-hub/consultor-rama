@@ -10,11 +10,13 @@ export function PlanForm({
   diasPrueba,
   procesosIncluidos,
   precioAdicional,
+  precioSic,
 }: {
   paquetes: Paquete[];
   diasPrueba: number;
   procesosIncluidos: number;
   precioAdicional: number;
+  precioSic: number;
 }) {
   const [state, formAction, pending] = useActionState(savePlanAction, {});
   return (
@@ -51,10 +53,15 @@ export function PlanForm({
           <label className="small muted" htmlFor="precioAdicional">Proceso adicional (COP por mes)</label>
           <input id="precioAdicional" name="precioAdicional" type="number" min={0} step={1} required defaultValue={precioAdicional} />
         </div>
+        <div style={{ maxWidth: 220 }}>
+          <label className="small muted" htmlFor="precioSic">Radicado de la SIC (COP por mes)</label>
+          <input id="precioSic" name="precioSic" type="number" min={0} step={1} required defaultValue={precioSic} />
+        </div>
       </div>
       <div className="muted small" style={{ marginTop: 6 }}>
         El límite de procesos aplica solo a quienes se registraron desde el 3 de noviembre de 2026; los
         anteriores siguen ilimitados. Los adicionales se suman al valor de cada paquete × sus meses.
+        Los radicados de la SIC se cobran a todos, también a los ilimitados; en la prueba son gratis.
       </div>
       <div className="muted small" style={{ marginTop: 6 }}>
         El ahorro y el valor mensual equivalente de cada paquete se calculan solos frente al
