@@ -18,7 +18,7 @@ export function cuentaDeTipo(tipo: string): CuentaWa {
   // "firma" (enlace para firmar y código OTP) también va por el comercial.
   // "campana": campañas del root (Panel admin → Campañas).
   // "porVencer"/"vencido": recordatorio comercial de pago con el enlace de suscripción.
-  return tipo === "sinProcesos" || tipo === "sinProcesos2" || tipo === "aprovechar" || tipo === "bienvenida" || tipo === "promo" || tipo === "firma" || tipo === "campana" || tipo === "porVencer" || tipo === "vencido" || tipo === "firmaRegalo" || tipo === "vencidoSinProcesos" || tipo === "vencidoConProcesos" ? "comercial" : "avisos";
+  return tipo === "sinProcesos" || tipo === "sinProcesos2" || tipo === "aprovechar" || tipo === "bienvenida" || tipo === "promo" || tipo === "firma" || tipo === "campana" || tipo === "campanaSic" || tipo === "porVencer" || tipo === "vencido" || tipo === "firmaRegalo" || tipo === "vencidoSinProcesos" || tipo === "vencidoConProcesos" ? "comercial" : "avisos";
 }
 
 /** Mensajes que solo tienen sentido para la cuenta en sí (sin procesos, pago, bienvenida). */
@@ -149,11 +149,11 @@ export async function ultimosMensajesWa(
   const [mensajes, [t]] = await Promise.all([
     prisma.$queryRawUnsafe<MensajeWa[]>(
       `SELECT id, cuenta, tipo, telefono, mensaje, estado, error, "createdAt", "enviadoAt"
-       FROM "WaMensaje" ORDER BY id DESC LIMIT $1 OFFSET $2`,
+       FROM "WaMensaje" WHERE estado <> 'espera' ORDER BY id DESC LIMIT $1 OFFSET $2`,
       porPagina,
       (Math.max(1, pagina) - 1) * porPagina,
     ),
-    prisma.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*) AS n FROM "WaMensaje"`),
+    prisma.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*) AS n FROM "WaMensaje" WHERE estado <> 'espera'`),
   ]);
   return { mensajes, total: Number(t?.n ?? 0) };
 }
@@ -229,7 +229,7 @@ export async function gestionarColaWa(cuenta: CuentaWa, accion: "reintentar" | "
         `UPDATE "WaMensaje" SET estado = 'pendiente', intentos = 0, error = NULL WHERE cuenta = $1 AND estado = 'fallido'`,
         cuenta,
       )
-    : prisma.$executeRawUnsafe(`DELETE FROM "WaMensaje" WHERE cuenta = $1 AND estado = 'pendiente'`, cuenta);
+    : prisma.$executeRawUnsafe(`DELETE FROM "WaMensaje" WHERE cuenta = $1 AND estado IN ('pendiente', 'espera')`, cuenta);
 }
 
 /** Mensaje de prueba directo a la cola (aunque la cuenta no tenga número aún). */

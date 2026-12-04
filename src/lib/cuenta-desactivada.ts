@@ -59,7 +59,7 @@ export async function desactivarCuenta(userId: string) {
   await prisma.$executeRawUnsafe(`UPDATE "User" SET "desactivadoAt" = now() WHERE id = $1`, userId);
   const cancelar = [
     `DELETE FROM "MobileSession" WHERE "userId" = $1`,
-    `UPDATE "WaMensaje" SET estado = 'cancelado', error = 'cuenta desactivada' WHERE "userId" = $1 AND estado = 'pendiente'`,
+    `UPDATE "WaMensaje" SET estado = 'cancelado', error = 'cuenta desactivada' WHERE "userId" = $1 AND estado IN ('pendiente', 'espera')`,
     `UPDATE "CorreoCola" SET estado = 'cancelado', error = 'cuenta desactivada' WHERE "userId" = $1 AND estado = 'pendiente'`,
     `UPDATE "AvisoWhatsapp" SET "reportadoAt" = now() WHERE "userId" = $1 AND "reportadoAt" IS NULL`,
   ];

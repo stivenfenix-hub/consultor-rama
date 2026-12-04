@@ -28,15 +28,15 @@ export function CampanaFirma({
   usuarios: Fila[];
   plantillas: Textos;
   waVinculado: boolean;
-  /** Anuncio de la SIC: solo correo y notificación (sin WhatsApp). */
+  /** Anuncio de la SIC (tiene sus propios textos, enlaces y ritmo de envío). */
   sic?: boolean;
 }) {
   // Por defecto nadie: así se puede empezar por los de confianza (los de más procesos van arriba).
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
   const [buscar, setBuscar] = useState("");
-  const [canales, setCanales] = useState({ whatsapp: waVinculado && !sic, correo: true, notificacion: !sic });
+  const [canales, setCanales] = useState({ whatsapp: waVinculado, correo: true, notificacion: !sic });
   const [textos, setTextos] = useState<Textos>(plantillas);
-  const [vista, setVista] = useState<"whatsapp" | "correo" | "notificacion">(sic ? "correo" : "whatsapp");
+  const [vista, setVista] = useState<"whatsapp" | "correo" | "notificacion">("whatsapp");
   const [confirmando, setConfirmando] = useState(false);
   const [resultado, setResultado] = useState<{ ok?: string; error?: string } | null>(null);
   const [pending, start] = useTransition();
@@ -95,24 +95,22 @@ export function CampanaFirma({
     t
       .replace(/\{apellido\}/g, apellido)
       .replace(/\{nombre\}/g, ejemplo?.nombre.split(/\s+/)[0] ?? "")
-      .replace(/\{enlace\}/g, "https://app.estradox.com/dashboard/firmas");
+      .replace(/\{enlace\}/g, `https://app.estradox.com/dashboard/${sic ? "sic" : "firmas"}`);
 
   return (
     <>
       <div className="card">
         <h2 style={{ marginTop: 0 }}>1. Mensajes</h2>
         <div className="row wrap" style={{ gap: 16, marginBottom: 10 }}>
-          {!sic && (
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={canales.whatsapp}
-                disabled={!waVinculado}
-                onChange={(e) => { setCanales((c) => ({ ...c, whatsapp: e.target.checked })); setConfirmando(false); }}
-              />
-              <span>Enviar por <b>WhatsApp</b> (comercial)</span>
-            </label>
-          )}
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={canales.whatsapp}
+              disabled={!waVinculado}
+              onChange={(e) => { setCanales((c) => ({ ...c, whatsapp: e.target.checked })); setConfirmando(false); }}
+            />
+            <span>Enviar por <b>WhatsApp</b> (comercial)</span>
+          </label>
           <label className="check">
             <input
               type="checkbox"
@@ -131,11 +129,9 @@ export function CampanaFirma({
           </label>
         </div>
         <nav className="tabbar" style={{ marginBottom: 10 }}>
-          {!sic && (
-            <button type="button" className={`tab ${vista === "whatsapp" ? "active" : ""}`} onClick={() => setVista("whatsapp")}>
-              📱 WhatsApp
-            </button>
-          )}
+          <button type="button" className={`tab ${vista === "whatsapp" ? "active" : ""}`} onClick={() => setVista("whatsapp")}>
+            📱 WhatsApp
+          </button>
           <button type="button" className={`tab ${vista === "correo" ? "active" : ""}`} onClick={() => setVista("correo")}>
             📧 Correo
           </button>
@@ -234,7 +230,7 @@ export function CampanaFirma({
         </div>
         {imagen && (
           <p className="muted small" style={{ margin: "6px 0 0" }}>
-            {!sic && "En WhatsApp llega como foto con el mensaje debajo. "}En el correo se ve dentro del texto, antes del botón (o donde escriba <code>{"{imagen}"}</code>).
+            En WhatsApp llega como foto con el mensaje debajo. En el correo se ve dentro del texto, antes del botón (o donde escriba <code>{"{imagen}"}</code>).
           </p>
         )}
       </div>
@@ -314,7 +310,7 @@ export function CampanaFirma({
                 .filter(Boolean)
                 .join(", ") +
               ". " +
-              (canales.whatsapp || canales.correo ? (sic ? "Los correos salen de a poco: unos 28 al día." : "WhatsApp y correos salen de a poco durante el día: no todos al mismo tiempo.") : "")}
+              (canales.whatsapp || canales.correo ? (sic ? "Salen de a poco: unos 28 correos y 25 WhatsApp al día." : "WhatsApp y correos salen de a poco durante el día: no todos al mismo tiempo.") : "")}
         </p>
         <button
           type="button"

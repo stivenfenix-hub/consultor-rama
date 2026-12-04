@@ -8,10 +8,12 @@ import {
   CORREOS_CAMPANA_DIA,
   PLANTILLA_CORREO_FIRMA,
   PLANTILLA_WA_FIRMA,
+  PLANTILLA_WA_SIC,
   destinatariosFirma,
   destinatariosSic,
   plantillaCorreoSic,
   resumenCorreos,
+  resumenWhatsappSic,
 } from "@/lib/campanas";
 import { getPlan } from "@/lib/subscription";
 import { estadoWhatsapp } from "@/lib/whatsapp";
@@ -111,14 +113,20 @@ function Pestanas({ activa }: { activa: "firma" | "sic" }) {
 
 /** Anuncio de la SIC a todos los abogados, menos el socio. */
 async function CampanaSic() {
-  const [lista, correos, plan] = await Promise.all([destinatariosSic(), resumenCorreos(CAMPANA_SIC), getPlan()]);
+  const [lista, correos, plan, wa, estadoWa] = await Promise.all([
+    destinatariosSic(),
+    resumenCorreos(CAMPANA_SIC),
+    getPlan(),
+    resumenWhatsappSic(),
+    estadoWhatsapp().catch(() => []),
+  ]);
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <h1>Campañas</h1>
           <p className="muted small" style={{ margin: 0 }}>
-            Los correos salen de a poco durante el día para no saturar ni parecer spam.
+            Los WhatsApp y correos salen de a poco durante el día para no saturar ni parecer spam.
           </p>
         </div>
       </div>
@@ -132,13 +140,17 @@ async function CampanaSic() {
           📧 Correos: <b>{correos.pendientes} en cola</b> · {correos.enviados} enviados
           {correos.fallidos ? ` · ${correos.fallidos} fallidos` : ""}
         </div>
+        <div className="small">
+          📱 WhatsApp comercial: <b>{wa.cola} en cola</b> · {wa.enviados} enviados
+          {wa.fallidos ? ` · ${wa.fallidos} fallidos` : ""}
+        </div>
       </div>
       <CampanaFirma
         key="sic"
         sic
-        waVinculado={false}
+        waVinculado={!!estadoWa.find((e) => e.cuenta === "comercial")?.numero}
         plantillas={{
-          whatsapp: "",
+          whatsapp: PLANTILLA_WA_SIC,
           asunto: ASUNTO_CORREO_SIC,
           correo: plantillaCorreoSic(plan.precioSic),
           notiTitulo: "Nuevo: vigilamos tus procesos en la SIC",
@@ -150,7 +162,7 @@ async function CampanaSic() {
           email: u.email,
           telefono: u.telefono,
           procesos: u.procesos,
-          ultimoWa: null,
+          ultimoWa: u.ultimoWa ? new Date(u.ultimoWa).toISOString() : null,
           ultimoCorreo: u.ultimoCorreo ? new Date(u.ultimoCorreo).toISOString() : null,
         }))}
       />

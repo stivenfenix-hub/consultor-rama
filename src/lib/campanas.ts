@@ -105,6 +105,79 @@ Esta función está en beta. Si algo no te cuadra, responde este correo y lo rev
 
 Equipo Estradox`;
 
+export const PLANTILLA_WA_SIC = `Hola {nombre}, ahora Estradox también vigila tus procesos en la *Superintendencia de Industria y Comercio (SIC)*. ⚖️
+
+Agregas el radicado una sola vez. Si la SIC publica algo de tu proceso, te avisamos en el resumen de las 7:00 a. m. y ves el PDF sin salir de Estradox.
+
+En la prueba gratis agregas todos los que quieras, sin costo.
+
+👉 {enlace}
+
+Si tienes alguna duda, responde este mensaje.`;
+
+/**
+ * Los WhatsApp de la SIC esperan aparte (estado 'espera') y el cron los pasa de a uno
+ * cuando la cola del comercial está vacía: así no atrasan ni le quitan cupo a los
+ * automáticos (vencimientos, bienvenidas, códigos de firma).
+ */
+const TIPO_WA_SIC = "campanaSic";
+const WA_SIC_DIA = 25;
+
+/** Deja los WhatsApp de la SIC en espera (sin repetir a quien ya lo tiene). */
+export async function encolarWhatsappSic(
+  mensajes: { userId: string; telefono: string; mensaje: string; imagen: string | null }[],
+): Promise<number> {
+  const { asegurarTablasWa } = await import("./whatsapp");
+  await asegurarTablasWa();
+  let n = 0;
+  for (const m of mensajes) {
+    n += await prisma.$executeRawUnsafe(
+      `INSERT INTO "WaMensaje" (cuenta, "userId", tipo, telefono, mensaje, estado, "adjuntoUrl", "adjuntoNombre")
+       SELECT 'comercial', $1, $2, $3, $4, 'espera', $5, $6
+       WHERE NOT EXISTS (SELECT 1 FROM "WaMensaje" WHERE tipo = $2 AND ("userId" = $1 OR telefono = $3)
+                           AND estado IN ('espera', 'pendiente', 'enviando', 'enviado'))`,
+      m.userId,
+      TIPO_WA_SIC,
+      m.telefono.replace(/\D/g, ""),
+      m.mensaje,
+      m.imagen,
+      m.imagen ? "campana.jpg" : null,
+    );
+  }
+  return n;
+}
+
+/** Cron de cada 5 minutos: suelta 1 WhatsApp de la SIC, de 8 a.m. a 7 p.m., con la cola del comercial vacía. */
+export async function liberarWhatsappSic(): Promise<number> {
+  const h = horaBogota();
+  if (h < 8 || h >= 19) return 0;
+  const { asegurarTablasWa } = await import("./whatsapp");
+  await asegurarTablasWa();
+  return prisma.$executeRawUnsafe(
+    `UPDATE "WaMensaje" SET estado = 'pendiente', "createdAt" = now()
+     WHERE id = (SELECT id FROM "WaMensaje" WHERE tipo = $1 AND estado = 'espera' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+       AND NOT EXISTS (SELECT 1 FROM "WaMensaje" WHERE cuenta = 'comercial' AND estado IN ('pendiente', 'enviando'))
+       AND (SELECT count(*) FROM "WaMensaje" WHERE tipo = $1 AND estado <> 'espera'
+              AND ("createdAt" AT TIME ZONE 'America/Bogota')::date = (now() AT TIME ZONE 'America/Bogota')::date) < $2::int`,
+    TIPO_WA_SIC,
+    WA_SIC_DIA,
+  );
+}
+
+/** WhatsApp de la SIC: cuántos esperan y cuántos salieron. */
+export async function resumenWhatsappSic() {
+  const { asegurarTablasWa } = await import("./whatsapp");
+  await asegurarTablasWa();
+  const [r] = await prisma.$queryRawUnsafe<{ cola: number; enviados: number; fallidos: number }[]>(
+    `SELECT count(*) FILTER (WHERE estado IN ('espera', 'pendiente', 'enviando'))::int AS cola,
+            count(*) FILTER (WHERE estado = 'enviado')::int AS enviados,
+            count(*) FILTER (WHERE estado = 'fallido')::int AS fallidos
+     FROM "WaMensaje" WHERE tipo = $1`,
+    TIPO_WA_SIC,
+  );
+  return r;
+}
+
 /** En la campaña de la SIC, {boton} y {enlace} llevan a Procesos en la SIC (no a Firmas). */
 export const textoSic = (t: string) =>
   t.replace(/\{boton\}/g, `{boton:Vigilar mis procesos en la SIC →|${ENLACE_SIC}}`).replace(/\{enlace\}/g, ENLACE_SIC);
@@ -368,21 +441,25 @@ export async function destinatariosFirma(): Promise<{ lista: DestinatarioFirma[]
 export async function destinatariosSic(): Promise<DestinatarioFirma[]> {
   const { asegurarColumnaDesactivado } = await import("./cuenta-desactivada");
   const { ensureColumn } = await import("./runtime-columns");
+  const { asegurarTablasWa } = await import("./whatsapp");
   await Promise.all([
     asegurarCola(),
+    asegurarTablasWa(),
     asegurarColumnaDesactivado(),
     ensureColumn("User", "marketingOptOut", "BOOLEAN NOT NULL DEFAULT false"),
     ensureColumn("User", "socio", "BOOLEAN NOT NULL DEFAULT false"),
   ]);
   const filas = await prisma.$queryRawUnsafe<
-    { id: string; firstName: string | null; lastName: string | null; name: string | null; email: string; whatsapp: string | null; ultimoCorreo: Date | null }[]
+    { id: string; firstName: string | null; lastName: string | null; name: string | null; email: string; whatsapp: string | null; ultimoWa: Date | null; ultimoCorreo: Date | null }[]
   >(
     `SELECT u.id, u."firstName", u."lastName", u.name, u.email, u."whatsapp",
-            (SELECT max(c."createdAt") FROM "CorreoCola" c WHERE c."userId" = u.id AND c.campana = $1) AS "ultimoCorreo"
+            (SELECT max(c."createdAt") FROM "CorreoCola" c WHERE c."userId" = u.id AND c.campana = $1) AS "ultimoCorreo",
+            (SELECT max(m."createdAt") FROM "WaMensaje" m WHERE m."userId" = u.id AND m.tipo = $2) AS "ultimoWa"
      FROM "User" u
      WHERE u.role <> 'admin' AND NOT u.socio AND NOT u."marketingOptOut"
        AND u."emailVerified" IS NOT NULL AND u."desactivadoAt" IS NULL`,
     CAMPANA_SIC,
+    TIPO_WA_SIC,
   );
   const { conteoProcesosPorUsuario } = await import("./estados");
   const conteo = await conteoProcesosPorUsuario(filas.map((f) => f.id));
@@ -393,7 +470,7 @@ export async function destinatariosSic(): Promise<DestinatarioFirma[]> {
       email: f.email,
       telefono: (f.whatsapp ?? "").replace(/\D/g, ""),
       procesos: conteo.get(f.id) ?? 0,
-      ultimoWa: null,
+      ultimoWa: f.ultimoWa,
       ultimoCorreo: f.ultimoCorreo,
     }))
     .sort((a, b) => b.procesos - a.procesos);

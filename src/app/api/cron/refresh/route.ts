@@ -51,6 +51,15 @@ async function handle(req: NextRequest) {
       console.error("[campana] correos", e);
     }
   });
+  // Campaña de la SIC por WhatsApp: pasa de a uno a la cola del comercial.
+  after(async () => {
+    try {
+      const { liberarWhatsappSic } = await import("@/lib/campanas");
+      await liberarWhatsappSic();
+    } catch (e) {
+      console.error("[campana sic] whatsapp", e);
+    }
+  });
   // Estados electrónicos: aviso al root si el portal bloqueó al VPS (o volvió).
   after(async () => {
     try {

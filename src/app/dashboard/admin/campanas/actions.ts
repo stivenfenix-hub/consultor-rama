@@ -9,6 +9,7 @@ import {
   destinatariosFirma,
   destinatariosSic,
   encolarCorreosFirma,
+  encolarWhatsappSic,
   enlaceImagen,
   leerImagenCampana,
   personalizar,
@@ -17,15 +18,19 @@ import {
 
 type Resultado = { ok?: string; error?: string };
 
-/** Root: encola el anuncio de la SIC (correo y/o notificación) a los elegidos. Nunca al socio. */
+/** Root: encola el anuncio de la SIC (WhatsApp comercial, correo y/o notificación) a los elegidos. Nunca al socio. */
 export async function enviarCampanaSicAction(
   ids: string[],
-  canales: { correo: boolean; notificacion?: boolean },
-  textos: { asunto: string; correo: string; notiTitulo?: string; notiCuerpo?: string },
+  canales: { whatsapp: boolean; correo: boolean; notificacion?: boolean },
+  textos: { whatsapp: string; asunto: string; correo: string; notiTitulo?: string; notiCuerpo?: string },
   imagenId: string | null = null,
 ): Promise<Resultado> {
   await requireAdmin();
-  if (!canales.correo && !canales.notificacion) return { error: "Elige al menos un canal: correo o notificación." };
+  if (!canales.whatsapp && !canales.correo && !canales.notificacion) {
+    return { error: "Elige al menos un canal: WhatsApp, correo o notificación." };
+  }
+  const wa = String(textos.whatsapp ?? "").trim().slice(0, 3000);
+  if (canales.whatsapp && wa.length < 20) return { error: "Escribe el mensaje de WhatsApp." };
   if (!Array.isArray(ids) || ids.length === 0) return { error: "Elige al menos un abogado." };
   const asunto = String(textos.asunto ?? "").trim().slice(0, 200);
   const cuerpo = String(textos.correo ?? "").trim().slice(0, 12000);
@@ -39,12 +44,25 @@ export async function enviarCampanaSicAction(
   const validos = new Set((await destinatariosSic()).map((d) => d.id));
   const elegidos = ids.filter((id) => validos.has(id));
   if (!elegidos.length) return { error: "Ninguno de los elegidos puede recibir esta campaña." };
-  const usuarios = await prisma.user.findMany({
-    where: { id: { in: elegidos } },
-    select: { id: true, email: true, firstName: true, lastName: true, name: true },
-  });
+  const usuarios = await prisma.$queryRawUnsafe<
+    { id: string; email: string; firstName: string | null; lastName: string | null; name: string | null; whatsapp: string | null }[]
+  >(`SELECT id, email, "firstName", "lastName", name, "whatsapp" FROM "User" WHERE id = ANY($1::text[])`, elegidos);
 
   const partes: string[] = [];
+  if (canales.whatsapp) {
+    const { estadoWhatsapp } = await import("@/lib/whatsapp");
+    const comercial = (await estadoWhatsapp().catch(() => [])).find((e) => e.cuenta === "comercial");
+    if (!comercial?.numero) return { error: "El WhatsApp comercial no está vinculado." };
+    const conNumero = usuarios.filter((u) => (u.whatsapp ?? "").replace(/\D/g, "").length >= 10);
+    const n = await encolarWhatsappSic(
+      conNumero.map((u) => ({ userId: u.id, telefono: u.whatsapp!, mensaje: personalizar(textoSic(wa), u), imagen })),
+    );
+    partes.push(
+      `${n} WhatsApp en cola (salen por el comercial, máximo 25 al día)` +
+        (conNumero.length - n ? `; ${conNumero.length - n} ya lo tenían` : "") +
+        (usuarios.length - conNumero.length ? `; ${usuarios.length - conNumero.length} sin número` : ""),
+    );
+  }
   if (canales.correo) {
     const n = await encolarCorreosFirma(usuarios, textoSic(asunto), textoSic(cuerpo), imagen, CAMPANA_SIC);
     partes.push(
