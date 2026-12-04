@@ -83,6 +83,9 @@ export const CAMPANA_SIC = "sic-lanzamiento";
 const CORREOS_SIC_DIA = 28;
 export const ENLACE_SIC = `${APP_URL}/dashboard/sic`;
 
+/** Va en el encabezado del correo, al lado de "Estradox". */
+const LOGO_SIC = { src: `${APP_URL}/marca/sic.png`, alt: "Superintendencia de Industria y Comercio", ancho: 170 };
+
 export const ASUNTO_CORREO_SIC = "Nuevo en Estradox: vigilamos tus procesos en la SIC";
 
 export const plantillaCorreoSic = (precio: number) => `Hola {nombre}:
@@ -103,7 +106,9 @@ Agregas el radicado una sola vez y nosotros revisamos los estados y las fijacion
 
 Esta función está en beta. Si algo no te cuadra, responde este correo y lo revisamos.
 
-Equipo Estradox`;
+Equipo Estradox
+
+Estradox es un servicio privado, independiente de la SIC.`;
 
 export const PLANTILLA_WA_SIC = `Hola {nombre}, ahora Estradox también vigila tus procesos en la *Superintendencia de Industria y Comercio (SIC)*. ⚖️
 
@@ -201,7 +206,7 @@ export function personalizar(texto: string, u: { firstName: string | null; lastN
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** Texto del correo → HTML sencillo: párrafos, **negrilla**, {boton} y enlaces. */
-export function correoHtml(texto: string, imagen?: string | null) {
+export function correoHtml(texto: string, imagen?: string | null, logo?: { src: string; alt: string; ancho: number } | null) {
   const parrafos = texto.split(/\n{2,}/).map((p) => {
     if (p.trim() === "{imagen}") {
       const src = imagen ?? IMAGEN_EJEMPLO_FIRMA;
@@ -225,7 +230,14 @@ export function correoHtml(texto: string, imagen?: string | null) {
   });
   return `
     <div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:580px;margin:0 auto;color:#1d1b2e;font-size:15px">
-      <p style="font-size:20px;font-weight:800;color:#5b21b6;margin:0 0 18px">Estradox</p>
+      ${
+        logo
+          ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px"><tr>
+        <td style="font-size:20px;font-weight:800;color:#5b21b6;padding-right:14px;vertical-align:middle">Estradox</td>
+        <td style="vertical-align:middle"><img src="${logo.src}" width="${logo.ancho}" alt="${logo.alt}" style="display:block;width:${logo.ancho}px;height:auto;background:#fff;padding:4px;border-radius:4px"></td>
+      </tr></table>`
+          : `<p style="font-size:20px;font-weight:800;color:#5b21b6;margin:0 0 18px">Estradox</p>`
+      }
       ${parrafos.join("\n")}
     </div>`;
 }
@@ -520,7 +532,7 @@ export async function encolarCorreosFirma(
       u.id,
       u.email,
       personalizar(asunto, u),
-      correoHtml(texto, imagen),
+      correoHtml(texto, imagen, campana === CAMPANA_SIC ? LOGO_SIC : null),
       correoTexto(texto, imagen),
     );
   }
