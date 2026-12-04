@@ -3,6 +3,7 @@ import { prisma } from "./db";
 import { randomUUID } from "node:crypto";
 import { guardarArchivo, leerArchivo } from "./firma-storage";
 import { sendMail } from "./mailer";
+import { LOGOS, urlAbsoluta } from "./marca";
 
 /**
  * Campañas del root (Panel admin → Campañas).
@@ -87,8 +88,8 @@ export const CAMPANA_SIC = "sic-lanzamiento";
 const CORREOS_SIC_DIA = 300;
 export const ENLACE_SIC = `${APP_URL}/dashboard/sic`;
 
-/** Va en el encabezado del correo, al lado de "Estradox". */
-const LOGO_SIC = { src: `${APP_URL}/marca/sic.png`, alt: "Superintendencia de Industria y Comercio", ancho: 170 };
+/** Va en el encabezado del correo, al lado del logo de Estradox. */
+const LOGO_SIC = { src: `${APP_URL}/marca/sic.png`, alt: "Superintendencia de Industria y Comercio", ancho: 130 };
 
 export const ASUNTO_CORREO_SIC = "Nuevo en Estradox: vigilamos tus procesos en la SIC";
 
@@ -237,10 +238,10 @@ export function correoHtml(texto: string, imagen?: string | null, logo?: { src: 
       ${
         logo
           ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px"><tr>
-        <td style="font-size:20px;font-weight:800;color:#5b21b6;padding-right:14px;vertical-align:middle">Estradox</td>
+        <td style="padding-right:12px;vertical-align:middle"><img src="${urlAbsoluta(LOGOS.correo)}" width="170" alt="Estradox" style="display:block;width:170px;height:auto;border:0"></td>
         <td style="vertical-align:middle"><img src="${logo.src}" width="${logo.ancho}" alt="${logo.alt}" style="display:block;width:${logo.ancho}px;height:auto;background:#fff;padding:4px;border-radius:4px"></td>
       </tr></table>`
-          : `<p style="font-size:20px;font-weight:800;color:#5b21b6;margin:0 0 18px">Estradox</p>`
+          : `<img src="${urlAbsoluta(LOGOS.correo)}" alt="Estradox" height="28" style="margin-bottom:18px">`
       }
       ${parrafos.join("\n")}
     </div>`;
