@@ -64,7 +64,8 @@ export default async function EstadoRadicadoPage({ params }: { params: Promise<{
         <h2>Dónde salió ({publicaciones.length})</h2>
         {publicaciones.length === 0 ? (
           <p className="muted small">
-            Todavía no sale en los estados del juzgado. Te avisamos apenas aparezca.
+            ✅ Tu proceso está vigilado. Por ahora el juzgado no ha publicado estados de este radicado. Con la nueva
+            tecnología de Estradox revisamos los estados cada día hábil y te notificamos apenas salga uno.
           </p>
         ) : (
           publicaciones.map((h) => (

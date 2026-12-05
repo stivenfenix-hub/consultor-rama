@@ -98,7 +98,7 @@ export default async function DashboardPage({
       href: `/dashboard/estados/${s.radicado}`,
       fecha: s.ultimo ? fmtUTC(s.ultimo.fecha) : "—",
       orden: s.ultimo?.fecha ? new Date(s.ultimo.fecha).getTime() : 0,
-      texto: s.ultimo?.titulo ?? "Aún no sale en los estados del juzgado",
+      texto: s.ultimo?.titulo ?? "✅ Vigilado. Te notificamos apenas el juzgado publique un estado",
       deEstado: !!s.ultimo,
       soloEstados: true,
     });

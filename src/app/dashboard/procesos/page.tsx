@@ -347,7 +347,7 @@ export default async function ProcesosPage({
                 ) : (
                   <div className="muted small">
                     {s.revisadoAt
-                      ? "Aún no sale en los estados del juzgado."
+                      ? "✅ Vigilado. Aún no hay estados; te notificamos apenas el juzgado publique uno."
                       : "Lo revisamos esta noche (de 6 p. m. a 6:45 a. m.)."}
                   </div>
                 )}
