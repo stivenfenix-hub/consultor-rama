@@ -62,6 +62,18 @@ export const asegurarTablasSic = () =>
         "createdAt" TIMESTAMPTZ NOT NULL DEFAULT now(),
         PRIMARY KEY ("userId", radicado)
       )`);
+    // Cada vez que el abogado intenta agregar radicados (5 dic 2026), para soporte del root.
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "SicCarga" (
+        id SERIAL PRIMARY KEY,
+        "userId" TEXT NOT NULL REFERENCES "User"(id) ON DELETE CASCADE,
+        texto TEXT NOT NULL,
+        agregados INTEGER NOT NULL DEFAULT 0,
+        repetidos INTEGER NOT NULL DEFAULT 0,
+        invalidos TEXT,
+        "createdAt" TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`);
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "SicCarga_user" ON "SicCarga" ("userId", id DESC)`);
   })().catch((e) => {
     tablas = null;
     throw e;
@@ -197,6 +209,75 @@ export async function agregarRadicadosSic(userId: string, radicados: string[]) {
     userId,
     radicados,
   );
+}
+
+/** Deja constancia de una carga (también las que no pasaron porque algo no era un radicado). */
+export async function registrarCargaSic(
+  userId: string,
+  c: { texto: string; agregados: number; repetidos: number; invalidos: string[] },
+) {
+  await asegurarTablasSic();
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO "SicCarga" ("userId", texto, agregados, repetidos, invalidos) VALUES ($1, $2, $3, $4, $5)`,
+    userId,
+    c.texto.slice(0, 2000),
+    c.agregados,
+    c.repetidos,
+    c.invalidos.length ? c.invalidos.join(", ").slice(0, 500) : null,
+  );
+}
+
+/** Tabla de Usuarios del root: radicados de la SIC y cargas de cada uno. */
+export async function resumenSicPorUsuario(ids: string[]) {
+  await asegurarTablasSic();
+  const filas = await prisma.$queryRawUnsafe<{ userId: string; radicados: number; cargas: number; conError: number }[]>(
+    `SELECT u.id AS "userId",
+            (SELECT count(*)::int FROM "SicRadicado" r WHERE r."userId" = u.id) AS radicados,
+            (SELECT count(*)::int FROM "SicCarga" c WHERE c."userId" = u.id) AS cargas,
+            (SELECT count(*)::int FROM "SicCarga" c WHERE c."userId" = u.id AND c.invalidos IS NOT NULL) AS "conError"
+     FROM "User" u WHERE u.id = ANY($1::text[])`,
+    ids,
+  );
+  return new Map(filas.map((f) => [f.userId, f]));
+}
+
+/** Detalle de un usuario para el root: sus radicados (con lo publicado) y sus cargas, de a porPagina. */
+export async function detalleSicUsuario(userId: string, desde: { radicados?: number; cargas?: number } = {}, porPagina = 20) {
+  await asegurarTablasSic();
+  const [radicados, cargas, [t]] = await Promise.all([
+    prisma.$queryRawUnsafe<
+      { radicado: string; createdAt: Date; publicaciones: number; ultima: Date | null; partes: string | null }[]
+    >(
+      `SELECT r.radicado, r."createdAt", count(e.id)::int AS publicaciones, max(p.fecha) AS ultima,
+              (array_agg(nullif(concat_ws(' vs ', e.demandante, e.demandado), '') ORDER BY p.fecha DESC NULLS LAST)
+                 FILTER (WHERE e.demandante IS NOT NULL))[1] AS partes
+       FROM "SicRadicado" r
+       LEFT JOIN "SicEntrada" e ON e.radicado = r.radicado
+       LEFT JOIN "SicPublicacion" p ON p.id = e."publicacionId"
+       WHERE r."userId" = $1
+       GROUP BY r.radicado, r."createdAt"
+       ORDER BY r."createdAt" DESC, r.radicado
+       LIMIT $2 OFFSET $3`,
+      userId,
+      porPagina,
+      desde.radicados ?? 0,
+    ),
+    prisma.$queryRawUnsafe<
+      { id: number; texto: string; agregados: number; repetidos: number; invalidos: string | null; createdAt: Date }[]
+    >(
+      `SELECT id, texto, agregados, repetidos, invalidos, "createdAt" FROM "SicCarga"
+       WHERE "userId" = $1 ORDER BY id DESC LIMIT $2 OFFSET $3`,
+      userId,
+      porPagina,
+      desde.cargas ?? 0,
+    ),
+    prisma.$queryRawUnsafe<{ radicados: number; cargas: number }[]>(
+      `SELECT (SELECT count(*)::int FROM "SicRadicado" WHERE "userId" = $1) AS radicados,
+              (SELECT count(*)::int FROM "SicCarga" WHERE "userId" = $1) AS cargas`,
+      userId,
+    ),
+  ]);
+  return { radicados, cargas, totales: t ?? { radicados: 0, cargas: 0 } };
 }
 
 export async function quitarRadicadoSic(userId: string, radicado: string) {

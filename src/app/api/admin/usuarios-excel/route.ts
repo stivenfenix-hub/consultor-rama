@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getWhatsappPorUsuario } from "@/lib/accounts";
 import { listUsers } from "@/lib/admin";
 import { conteoProcesosPorUsuario } from "@/lib/estados";
+import { resumenSicPorUsuario } from "@/lib/sic";
 import { resumenCargasPorUsuario } from "@/lib/sync";
 
 export const dynamic = "force-dynamic";
@@ -20,10 +21,11 @@ export async function GET() {
 
   const { users } = await listUsers({ porPagina: 100_000 });
   const ids = users.map((u) => u.id);
-  const [whatsapp, cargas, procesosPorUsuario] = await Promise.all([
+  const [whatsapp, cargas, procesosPorUsuario, sic] = await Promise.all([
     getWhatsappPorUsuario(ids),
     resumenCargasPorUsuario(ids).catch(() => new Map<string, { cargas: number }>()),
     conteoProcesosPorUsuario(ids).catch(() => new Map<string, number>()),
+    resumenSicPorUsuario(ids).catch(() => new Map<string, { radicados: number }>()),
   ]);
 
   const wb = new ExcelJS.Workbook();
@@ -37,11 +39,12 @@ export async function GET() {
     { header: "Verificado", key: "verificado", width: 11 },
     { header: "Procesos", key: "procesos", width: 10 },
     { header: "Intentos de carga", key: "intentos", width: 17 },
+    { header: "Procesos SIC", key: "sic", width: 13 },
     { header: "Último acceso", key: "acceso", width: 18, style: { numFmt: FECHA } },
     { header: "Registro", key: "registro", width: 18, style: { numFmt: FECHA } },
   ];
   ws.getRow(1).font = { bold: true };
-  ws.autoFilter = { from: "A1", to: "I1" };
+  ws.autoFilter = { from: "A1", to: "J1" };
   for (const u of users) {
     ws.addRow({
       nombre: u.name ?? "",
@@ -51,6 +54,7 @@ export async function GET() {
       verificado: u.emailVerified ? "Sí" : "No",
       procesos: procesosPorUsuario.get(u.id) ?? 0,
       intentos: cargas.get(u.id)?.cargas ?? 0,
+      sic: sic.get(u.id)?.radicados ?? 0,
       acceso: bogota(u.lastLoginAt),
       registro: bogota(u.createdAt),
     });

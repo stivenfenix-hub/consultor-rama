@@ -8,6 +8,7 @@ import { idsDesactivados } from "@/lib/cuenta-desactivada";
 import { motivosSospecha } from "@/lib/sospechoso";
 import { resumenCargasPorUsuario } from "@/lib/sync";
 import { conteoProcesosPorUsuario } from "@/lib/estados";
+import { resumenSicPorUsuario } from "@/lib/sic";
 import { suscripcionesDeTodos } from "@/lib/subscription";
 import { ExtendTrialButton } from "../suscripciones/gift-days-button";
 import { resumenIntentosWhatsapp } from "@/lib/whatsapp-intentos";
@@ -64,12 +65,13 @@ export default async function UsuariosAdmin({
   ]);
   const users = pagina.users;
   const ids = users.map((u) => u.id);
-  const [whatsapp, cargas, procesos, desactivados, intentosWa] = await Promise.all([
+  const [whatsapp, cargas, procesos, desactivados, intentosWa, sic] = await Promise.all([
     getWhatsappPorUsuario(ids),
     resumenCargasPorUsuario(ids).catch(() => new Map<string, { cargas: number; conError: number; reintentos: number }>()),
     conteoProcesosPorUsuario(ids).catch(() => new Map<string, number>()),
     idsDesactivados(ids),
     resumenIntentosWhatsapp().catch(() => ({ intentos: [], sinWhatsapp: [] })),
+    resumenSicPorUsuario(ids).catch(() => new Map<string, { radicados: number; cargas: number; conError: number }>()),
   ]);
   const sospechas = new Map<string, string[]>();
   for (const u of todos) {
@@ -274,6 +276,7 @@ export default async function UsuariosAdmin({
                 <th>Rol</th>
                 <th>Procesos</th>
                 <th title="Veces que intentó agregar procesos (desde el 28 de oct)">Intentos de carga</th>
+                <th title="Radicados de la SIC y veces que intentó agregarlos (desde el 5 de dic)">SIC</th>
                 <th>Último acceso</th>
                 <th>Registro</th>
                 <th>Acceso hasta</th>
@@ -342,6 +345,19 @@ export default async function UsuariosAdmin({
                           {c.cargas}
                           {c.conError > 0 && <span className="badge warn" style={{ marginLeft: 4 }}>{c.conError} con falla</span>}
                           {c.reintentos > 0 && <span className="badge reciente" style={{ marginLeft: 4 }}>{c.reintentos} reintentando</span>}
+                        </Link>
+                      );
+                    })()}
+                  </td>
+                  <td className="small">
+                    {(() => {
+                      const s = sic.get(u.id);
+                      if (!s || (s.radicados === 0 && s.cargas === 0)) return <span className="muted">—</span>;
+                      return (
+                        <Link prefetch={false} href={`/dashboard/admin/usuarios/${u.id}#sic`} title="Ver sus radicados y cargas de la SIC">
+                          <b>{s.radicados}</b>
+                          {s.cargas > 0 && <span className="muted"> · {s.cargas} carga(s)</span>}
+                          {s.conError > 0 && <span className="badge warn" style={{ marginLeft: 4 }}>{s.conError} con falla</span>}
                         </Link>
                       );
                     })()}

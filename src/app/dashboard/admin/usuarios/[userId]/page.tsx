@@ -14,12 +14,13 @@ import { MAX_RADICADOS_POR_ENVIO_ROOT } from "@/lib/validation";
 import { estadosActivo, hallazgosDelUsuario, totalHallazgos, vigiladosDelUsuario } from "@/lib/estados";
 import { Paginador, POR_PAGINA, paginaDe } from "@/components/paginador";
 import { explicacionCorta, separarEstados } from "@/lib/textos-estados";
+import { detalleSicUsuario } from "@/lib/sic";
 
 const hora = (d: Date | null) =>
   d ? new Date(d).toLocaleString("es-CO", { timeZone: "America/Bogota" }) : "—";
 
 /** Cada lista va de a 20 con su propia página en la URL. */
-type Params = { ph?: string; pd?: string; pp?: string; pr?: string; pc?: string };
+type Params = { ph?: string; pd?: string; pp?: string; pr?: string; pc?: string; ps?: string; psc?: string };
 
 /** Root: qué pasó con cada carga de procesos de un usuario (para dar soporte). */
 export default async function CargasUsuario({
@@ -40,17 +41,20 @@ export default async function CargasUsuario({
   if (!user) notFound();
 
   const desdeDe = (v: string | undefined) => (Math.max(1, Number(v) || 1) - 1) * POR_PAGINA;
-  const [detalle, libre, estados, socio, firmas] = await Promise.all([
+  const [detalle, libre, estados, socio, firmas, sic] = await Promise.all([
     detalleCargasUsuario(userId, { cargas: desdeDe(sp.pc), reintentos: desdeDe(sp.pr), procesos: desdeDe(sp.pp) }),
     sinLimiteManual({ id: userId, role: user.role }),
     estadosActivo(userId),
     esSocio(userId),
     resumenFirmas(userId).catch(() => null),
+    detalleSicUsuario(userId, { radicados: desdeDe(sp.ps), cargas: desdeDe(sp.psc) }).catch(() => null),
   ]);
   const { cargas, reintentos, procesos, totales } = detalle;
   const pagC = paginaDe(sp.pc, totales.cargas);
   const pagR = paginaDe(sp.pr, totales.reintentos);
   const pagP = paginaDe(sp.pp, totales.procesos);
+  const pagS = paginaDe(sp.ps, sic?.totales.radicados ?? 0);
+  const pagSC = paginaDe(sp.psc, sic?.totales.cargas ?? 0);
 
   const totalH = estados ? await totalHallazgos(userId) : 0;
   const pagH = paginaDe(sp.ph, totalH);
@@ -219,6 +223,63 @@ export default async function CargasUsuario({
           </>
         )}
       </div>
+
+      {sic && (
+        <div className="card" id="sic">
+          <h2>Procesos en la SIC ({sic.totales.radicados})</h2>
+          {sic.radicados.length === 0 ? (
+            <p className="muted small">No tiene radicados de la SIC.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>Radicado</th><th>Partes</th><th>Agregado</th><th>Publicaciones</th><th>Última</th></tr></thead>
+                <tbody>
+                  {sic.radicados.map((r) => (
+                    <tr key={r.radicado}>
+                      <td className="radicado">{r.radicado}</td>
+                      <td className="small">{r.partes ?? <span className="muted">Aún no sale en la SIC</span>}</td>
+                      <td className="small muted">{hora(r.createdAt)}</td>
+                      <td>{r.publicaciones}</td>
+                      <td className="small muted">
+                        {r.ultima ? new Date(r.ultima).toLocaleDateString("es-CO", { timeZone: "UTC" }) : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <Paginador pagina={pagS.pagina} paginas={pagS.paginas} hrefDe={(p) => href("ps", p)} />
+          <h2 style={{ marginTop: 16 }}>Cargas a la SIC ({sic.totales.cargas})</h2>
+          <p className="muted small" style={{ marginTop: 0 }}>Se guardan desde el 5 de diciembre de 2026.</p>
+          {sic.cargas.length > 0 && (
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>Fecha</th><th>Lo que escribió</th><th>Resultado</th></tr></thead>
+                <tbody>
+                  {sic.cargas.map((c) => (
+                    <tr key={c.id}>
+                      <td className="muted">{hora(c.createdAt)}</td>
+                      <td className="small" style={{ wordBreak: "break-all", whiteSpace: "pre-wrap" }}>{c.texto}</td>
+                      <td className="small">
+                        {c.invalidos ? (
+                          <span className="error">No se agregó nada: no parecen radicados de la SIC: {c.invalidos}</span>
+                        ) : (
+                          <>
+                            {c.agregados > 0 && <div>{c.agregados} agregado(s)</div>}
+                            {c.repetidos > 0 && <div className="muted">{c.repetidos} ya los tenía</div>}
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <Paginador pagina={pagSC.pagina} paginas={pagSC.paginas} hrefDe={(p) => href("psc", p)} />
+        </div>
+      )}
 
       <div className="card">
         <h2>Reintentos automáticos ({totales.reintentos})</h2>
