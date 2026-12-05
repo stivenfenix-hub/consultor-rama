@@ -5,7 +5,7 @@ import { LegalShell } from "../legal-shell";
 
 // Dinámica: el logo lo configura el admin.
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Términos y Condiciones · Estradox" };
+export const metadata: Metadata = { title: "Términos y Condiciones · Estradox", alternates: { canonical: "/terminos" } };
 
 export default function TerminosPage() {
   const L = LEGAL;

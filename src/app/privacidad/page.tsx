@@ -4,7 +4,7 @@ import { LegalShell } from "../legal-shell";
 
 // Dinámica: el logo lo configura el admin.
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Política de Tratamiento de Datos · Estradox" };
+export const metadata: Metadata = { title: "Política de Tratamiento de Datos · Estradox", alternates: { canonical: "/privacidad" } };
 
 export default function PrivacidadPage() {
   const L = LEGAL;

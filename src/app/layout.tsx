@@ -10,6 +10,8 @@ import "./globals.css";
 import "./firma.css";
 
 const BASE_METADATA: Metadata = {
+  // Base de las direcciones canónicas (Search Console: "Duplicada: sin versión canónica").
+  metadataBase: new URL(process.env.APP_URL ?? "https://app.estradox.com"),
   title: "Estradox",
   description: "Seguimiento de procesos judiciales en tiempo real",
   appleWebApp: {

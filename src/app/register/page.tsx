@@ -4,6 +4,8 @@ import { BrandLogo } from "@/components/brand-logo";
 import { RegisterForm } from "./register-form";
 import { GoogleButton } from "@/components/google-button";
 
+export const metadata = { title: "Crear cuenta · Estradox", alternates: { canonical: "/register" } };
+
 export default async function RegisterPage() {
   const user = await getCurrentUser();
   if (user) redirect(homePath(user.role));

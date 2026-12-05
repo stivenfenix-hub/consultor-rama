@@ -7,6 +7,9 @@ import { LoginForm } from "./login-form";
 import { GoogleButton } from "@/components/google-button";
 import { MSG_CUENTA_DESACTIVADA } from "@/lib/cuenta-desactivada";
 
+// /login?google=cancelado y demás variantes son la misma página para Google.
+export const metadata = { title: "Ingresar · Estradox", alternates: { canonical: "/login" } };
+
 const ERROR_GOOGLE: Record<string, string> = {
   error: "No pudimos ingresar con Google. Intenta de nuevo o usa tu correo y contraseña.",
   cancelado: "Se canceló el ingreso con Google.",

@@ -7,6 +7,7 @@ export const metadata = {
   title: "Firma Electrónica para abogados · Estradox",
   description:
     "Firme poderes y contratos sin reunirse con su cliente. Firma electrónica con validez legal en Colombia: Ley 527 de 1999, Decreto 2364 de 2012 y Ley 2213 de 2022.",
+  alternates: { canonical: "/firma-electronica" },
 };
 
 const PASOS: { icon: IconName; t: string; d: string }[] = [
