@@ -159,7 +159,7 @@ export default async function SicPage({
                   {ultima.detalle && <div className="muted small case-ultima-nota">{ultima.detalle}</div>}
                 </>
               ) : (
-                <div className="muted small">Aún no sale en las publicaciones de la SIC.</div>
+                <div className="muted small">✅ Vigilado. Aún no hay avisos; te notificamos apenas la SIC publique algo.</div>
               )}
             </div>
           </Link>

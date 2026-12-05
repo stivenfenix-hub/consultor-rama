@@ -79,7 +79,10 @@ export function FichasSic({
           <>
             <h2>Actuaciones ({novedades.length})</h2>
             {novedades.length === 0 && (
-              <p className="muted small">Aún no sale en las publicaciones revisadas. Te avisamos apenas aparezca.</p>
+              <p className="muted small">
+                ✅ Tu proceso está vigilado. Por ahora la SIC no ha publicado avisos de este radicado. Con la nueva
+                tecnología de Estradox revisamos sus publicaciones cada día hábil y te notificamos apenas salga un aviso.
+              </p>
             )}
             {novedades.map((n) => (
               <div key={n.id} className={`event ${n.nueva ? "unseen" : ""}`}>
@@ -104,7 +107,7 @@ export function FichasSic({
         {tab === "documentos" && (
           <>
             <h2>Documentos ({documentos.length})</h2>
-            {documentos.length === 0 && <p className="muted small">Todavía no hay documentos de este radicado.</p>}
+            {documentos.length === 0 && <p className="muted small">Aquí verás los documentos apenas la SIC publique un aviso de este radicado. Te notificamos cuando salga.</p>}
             {documentos.map(({ doc, nota }) => (
               <div key={doc.id} className="doc-row">
                 <div style={{ minWidth: 0 }}>
@@ -121,7 +124,7 @@ export function FichasSic({
           <>
             <h2>Partes ({partes.length})</h2>
             {partes.length === 0 ? (
-              <p className="muted small">Las partes aparecen cuando el radicado salga en un estado.</p>
+              <p className="muted small">Las partes se completan solas cuando la SIC publique el primer aviso de este radicado.</p>
             ) : (
               <Datos filas={partes.map((p) => [p.rol, p.nombre])} />
             )}
