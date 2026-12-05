@@ -50,8 +50,8 @@ export default async function Campanas({ searchParams }: { searchParams: Promise
       <div className="card">
         <h2 style={{ marginTop: 0 }}>🎁 Firma electrónica gratis</h2>
         <p className="small" style={{ marginTop: 0 }}>
-          Para los abogados con <b>al menos 1 proceso</b> que todavía <b>no han enviado ningún documento a firmar</b>{" "}
-          (justo los que tienen la primera firma gratis). Hay <b>{lista.length}</b>; otros {yaUsaron} ya usaron la firma y
+          Para los abogados que todavía <b>no han enviado ningún documento a firmar</b>, tengan o no procesos (la
+          primera firma es gratis para todos). Hay <b>{lista.length}</b>; otros {yaUsaron} ya usaron la firma y
           no aparecen.
         </p>
         <div className="row wrap small" style={{ gap: 14 }}>

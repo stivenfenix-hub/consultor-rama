@@ -8,9 +8,9 @@ import { LOGOS, urlAbsoluta } from "./marca";
 /**
  * Campañas del root (Panel admin → Campañas).
  *
- * Campaña "firma-gratis": invita a probar la Firma Electrónica a quienes ya
- * tienen al menos 1 proceso y aún no han enviado ningún documento a firmar
- * (justo los que tienen la primera firma gratis).
+ * Campaña "firma-gratis": invita a probar la Firma Electrónica a quienes aún
+ * no han enviado ningún documento a firmar, tengan o no procesos (la primera
+ * firma es gratis para todos).
  *
  * Los envíos salen de a poco durante el día:
  *   - WhatsApp: por la cola del WhatsApp comercial (pausa de 25 a 70 s entre
@@ -406,13 +406,21 @@ export type DestinatarioFirma = {
 };
 
 /**
- * Abogados (no root) con al menos 1 proceso que todavía no han enviado ningún
- * documento a firmar. Primero los que más procesos tienen.
+ * Abogados (no root) que todavía no han enviado ningún documento a firmar,
+ * tengan o no procesos. Primero los que más procesos tienen.
  */
 export async function destinatariosFirma(): Promise<{ lista: DestinatarioFirma[]; yaUsaron: number }> {
   const { asegurarTablasFirma } = await import("./firmas");
   const { asegurarTablasWa } = await import("./whatsapp");
-  await Promise.all([asegurarTablasFirma(), asegurarTablasWa(), asegurarCola()]);
+  const { asegurarColumnaDesactivado } = await import("./cuenta-desactivada");
+  const { ensureColumn } = await import("./runtime-columns");
+  await Promise.all([
+    asegurarTablasFirma(),
+    asegurarTablasWa(),
+    asegurarCola(),
+    asegurarColumnaDesactivado(),
+    ensureColumn("User", "marketingOptOut", "BOOLEAN NOT NULL DEFAULT false"),
+  ]);
   const filas = await prisma.$queryRawUnsafe<
     {
       id: string;
@@ -431,15 +439,12 @@ export async function destinatariosFirma(): Promise<{ lista: DestinatarioFirma[]
             (SELECT max(m."createdAt") FROM "WaMensaje" m WHERE m."userId" = u.id AND m.tipo = 'campana') AS "ultimoWa",
             (SELECT max(c."createdAt") FROM "CorreoCola" c WHERE c."userId" = u.id AND c.campana = $1) AS "ultimoCorreo"
      FROM "User" u
-     WHERE u.role <> 'admin'
-       AND (EXISTS (SELECT 1 FROM "Case" c WHERE c."userId" = u.id)
-            OR EXISTS (SELECT 1 FROM "CargaProcesos" cp WHERE cp."userId" = u.id))`,
+     WHERE u.role <> 'admin' AND NOT u."marketingOptOut" AND u."desactivadoAt" IS NULL`,
     CAMPANA_FIRMA,
   );
   const { conteoProcesosPorUsuario } = await import("./estados");
   const conteo = await conteoProcesosPorUsuario(filas.map((f) => f.id));
-  const conProcesos = filas.filter((f) => (conteo.get(f.id) ?? 0) >= 1);
-  const lista = conProcesos
+  const lista = filas
     .filter((f) => !f.usoFirma)
     .map((f) => ({
       id: f.id,
@@ -451,7 +456,7 @@ export async function destinatariosFirma(): Promise<{ lista: DestinatarioFirma[]
       ultimoCorreo: f.ultimoCorreo,
     }))
     .sort((a, b) => b.procesos - a.procesos);
-  return { lista, yaUsaron: conProcesos.length - lista.length };
+  return { lista, yaUsaron: filas.length - lista.length };
 }
 
 /** Campaña de la SIC: todos los abogados activos, menos el root y los socios. */

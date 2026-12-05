@@ -107,11 +107,11 @@ export async function enviarCampanaFirmaAction(
   if (imagenId && !(await leerImagenCampana(String(imagenId)))) return { error: "La imagen ya no está: vuelve a subirla." };
   const imagen = imagenId ? enlaceImagen(String(imagenId)) : null;
 
-  // Solo a quienes siguen cumpliendo: 1 proceso o más y ninguna firma enviada.
+  // Solo a quienes siguen cumpliendo: ninguna firma enviada (tengan o no procesos).
   const { lista } = await destinatariosFirma();
   const validos = new Set(lista.map((d) => d.id));
   const elegidos = ids.filter((id) => validos.has(id));
-  if (!elegidos.length) return { error: "Ninguno de los elegidos cumple: ya enviaron una firma o no tienen procesos." };
+  if (!elegidos.length) return { error: "Ninguno de los elegidos cumple: ya enviaron una firma." };
   // "whatsapp" es columna creada en tiempo de ejecución (no está en el esquema de Prisma).
   const usuarios = await prisma.$queryRawUnsafe<
     { id: string; email: string; firstName: string | null; lastName: string | null; name: string | null; whatsapp: string | null }[]

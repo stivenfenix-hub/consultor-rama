@@ -23,8 +23,11 @@ import { enviarInvitacion } from "./firma-envios";
  *     cuántos firmantes tenga.
  */
 
-/** Procesos que debe haber cargado el abogado para ganarse la primera firma gratis. */
-export const PROCESOS_PARA_GRATIS = 1;
+/**
+ * Procesos que debe haber cargado el abogado para ganarse la primera firma gratis.
+ * 0 desde el 5 dic 2026: la primera es gratis para todos, aunque no tengan procesos.
+ */
+export const PROCESOS_PARA_GRATIS = 0;
 
 export type Cotizacion = {
   precio: number;
@@ -44,7 +47,7 @@ async function procesosCargados(userId: string): Promise<number> {
     userId,
   );
   let n = Number(r?.n ?? 0);
-  if (n < PROCESOS_PARA_GRATIS) {
+  if (PROCESOS_PARA_GRATIS > 0 && n < PROCESOS_PARA_GRATIS) {
     const { contarSoloEstados } = await import("./estados");
     n += await contarSoloEstados(userId).catch(() => 0);
   }
@@ -55,6 +58,7 @@ export async function cotizar(userId: string, nivel: NivelVerificacion): Promise
   const [u] = await prisma.$queryRawUnsafe<{ role: string | null }[]>(`SELECT role FROM "User" WHERE id = $1`, userId);
   if (u?.role === "admin") return { precio: 0, gratis: true, motivo: "admin", procesosParaRegalo: null };
   if ((await documentosEnviados(userId)) === 0) {
+    if (PROCESOS_PARA_GRATIS <= 0) return { precio: 0, gratis: true, motivo: "primera", procesosParaRegalo: null };
     const procesos = await procesosCargados(userId);
     if (procesos >= PROCESOS_PARA_GRATIS) return { precio: 0, gratis: true, motivo: "primera", procesosParaRegalo: null };
     return { precio: PRECIOS_FIRMA[nivel], gratis: false, motivo: null, procesosParaRegalo: procesos };
