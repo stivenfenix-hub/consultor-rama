@@ -2,15 +2,15 @@ import type { Auditoria, Documento, Firmante } from "./firmas";
 
 /**
  * Documento de EJEMPLO de la Firma Electrónica (24 nov 2026): el PDF de muestra
- * que se le enseña al abogado ("Poder especial - María Fernanda Gómez Ríos") trae
+ * que se le enseña al abogado ("Poder especial - Juan Sebastián Gómez Ríos", servido en /ejemplos/poder-firmado.pdf) trae
  * en su QR este id. Para que al escanearlo se vea la verificación real, la página
  * /verificar lo resuelve con estos datos fijos, sin tocar la base.
  * Datos ficticios. Si se regenera el PDF de muestra, actualizar FIRMADO_SHA256.
  */
 export const ID_EJEMPLO = "7c41e9a2-58d3-4b6f-9e0a-2d81f4c6b3a5";
 
-const ORIGINAL_SHA256 = "f5030374e0973f12f1dfdbddc7a0a7be3da78ca464b26377eeb5208cb759f551";
-const FIRMADO_SHA256 = "72cccd4d8c3196f20662e67f82316f48d0c806773be0012589f9f2c2193346f4";
+const ORIGINAL_SHA256 = "b73150bdee191669e0b339f5faa1b69198d9a388be756fa8079eb72553cebef2";
+const FIRMADO_SHA256 = "9ca860cf153ad8bbc0d0e90f1d653bbd579f2aef1654aa628a75d8b283f5e9ae";
 
 const t0 = Date.parse("2026-11-17T15:29:26Z"); // 10:29 a. m. Colombia
 const m = (min: number, s = 0) => new Date(t0 + (min * 60 + s) * 1000);
@@ -21,7 +21,7 @@ export function ejemploVerificacion(id: string) {
     id: ID_EJEMPLO,
     userId: "ejemplo",
     radicado: "05001310302120240028100",
-    titulo: "Poder especial - María Fernanda Gómez Ríos",
+    titulo: "Poder especial - Juan Sebastián Gómez Ríos",
     estado: "COMPLETED",
     paginas: 3,
     originalUrl: "",
@@ -57,11 +57,11 @@ export function ejemploVerificacion(id: string) {
   const firmantes: Firmante[] = [
     {
       ...base,
-      id: "ej-maria",
-      nombre: "María Fernanda Gómez Ríos",
+      id: "ej-juan",
+      nombre: "Juan Sebastián Gómez Ríos",
       tipoDoc: "CC",
-      numDoc: "43123456",
-      email: "maria@correo.com",
+      numDoc: "98765432",
+      email: "juan@correo.com",
       telefono: "573001234567",
       orden: 1,
       otpVerificadoAt: m(9, 40),
@@ -71,7 +71,7 @@ export function ejemploVerificacion(id: string) {
         nivel: "biometrica",
         estado: "verificada",
         motor: "estradox",
-        numeroLeido: "43123456",
+        numeroLeido: "98765432",
         numeroCoincide: true,
         similitud: 0.94,
         rostroCoincide: true,
@@ -91,7 +91,7 @@ export function ejemploVerificacion(id: string) {
       telefono: null,
       orden: 2,
       otpVerificadoAt: m(21, 20),
-      tipoFirma: "tipografica",
+      tipoFirma: "dibujada",
       firmadoAt: m(22, 5),
       identidad: null,
       identidadAt: null,
@@ -109,9 +109,9 @@ export function ejemploVerificacion(id: string) {
   });
   const auditoria: Auditoria[] = [
     ev(1, "CREATED", null, m(0)),
-    ev(2, "OTP_VERIFIED", "ej-maria", m(9, 40)),
-    ev(3, "IDENTITY_VERIFIED", "ej-maria", m(12, 48)),
-    ev(4, "SIGNED", "ej-maria", m(14, 12)),
+    ev(2, "OTP_VERIFIED", "ej-juan", m(9, 40)),
+    ev(3, "IDENTITY_VERIFIED", "ej-juan", m(12, 48)),
+    ev(4, "SIGNED", "ej-juan", m(14, 12)),
     ev(5, "OTP_VERIFIED", "ej-carlos", m(21, 20)),
     ev(6, "SIGNED", "ej-carlos", m(22, 5)),
     ev(7, "SEALED_PDF_GENERATED", null, m(22, 8)),

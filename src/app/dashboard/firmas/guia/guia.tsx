@@ -3,6 +3,15 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon, type IconName } from "@/components/icon";
+import { DocButtons, DocumentViewer, type ViewerDoc } from "@/components/document-viewer";
+
+/** PDF de muestra (datos ficticios): poder firmado con su certificado; el QR abre su verificación real. */
+const EJEMPLO_PDF: ViewerDoc = {
+  id: "ejemplo-poder-firmado",
+  nombre: "Ejemplo firma electrónica - Poder especial",
+  tipo: "pdf",
+  ruta: "/ejemplos/poder-firmado.pdf",
+};
 
 const CHIPS: { icon: IconName; t: string }[] = [
   { icon: "firma", t: "Firma desde el celular" },
@@ -121,6 +130,7 @@ export function GuiaFirma({
   const [cat, setCat] = useState(0);
   const [doc, setDoc] = useState(0);
   const [pregunta, setPregunta] = useState<number | null>(null);
+  const [visor, setVisor] = useState<ViewerDoc | null>(null);
 
   useEffect(() => {
     const t = setInterval(() => setEtapa((e) => (e + 1) % (ETAPAS.length + 1)), 1400);
@@ -182,6 +192,28 @@ export function GuiaFirma({
           Cada paso queda con fecha y hora exactas, y el documento firmado se sella para que nadie lo pueda alterar.
         </p>
       </section>
+
+      <section className="card firma-ejemplo">
+        <h2 style={{ marginTop: 0 }}>Así queda un documento firmado</h2>
+        <p className="muted small" style={{ marginTop: 0 }}>
+          Ejemplo con datos ficticios: el poder con las firmas, y al final las 2 hojas del certificado con la fecha, la hora, la
+          validación de identidad de cada firmante y un QR para verificarlo.
+        </p>
+        <button
+          type="button"
+          className="firma-ejemplo-img"
+          onClick={() => setVisor(EJEMPLO_PDF)}
+          aria-label="Ver el PDF de ejemplo"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/ejemplos/poder-firmado.jpg" alt="Poder firmado con Estradox y su certificado de auditoría" loading="lazy" />
+          <span className="firma-ejemplo-ver">
+            <Icon name="eye" size={16} /> Ver el PDF
+          </span>
+        </button>
+        <DocButtons doc={EJEMPLO_PDF} onVer={setVisor} etiqueta="Ver PDF de ejemplo" />
+      </section>
+      {visor && <DocumentViewer doc={visor} onClose={() => setVisor(null)} />}
 
       <section className="cert-steps">
         {PASOS.map((s, i) => (

@@ -2413,3 +2413,40 @@ html[data-tema="claro"] .logo-dia {
 .version-nueva > div {
   flex: 1;
 }
+
+/* Firma electrónica: ejemplo de documento firmado (vista previa del PDF). */
+.firma-ejemplo-img {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  margin: 0 0 12px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff;
+  cursor: zoom-in;
+}
+.firma-ejemplo-img img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: transform 0.25s ease;
+}
+.firma-ejemplo-img:hover img {
+  transform: scale(1.02);
+}
+.firma-ejemplo-ver {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(10, 8, 32, 0.85);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
