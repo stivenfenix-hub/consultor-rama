@@ -11,7 +11,7 @@ import {
   type TipoMov,
 } from "@/lib/socios";
 import { driveDisponible, estadoDrive } from "@/lib/drive";
-import { usuariosRegistrados } from "@/lib/admin";
+import { usuariosPagando, usuariosRegistrados } from "@/lib/admin";
 import { StatTile } from "@/components/charts";
 import { Paginador, POR_PAGINA, paginaDe } from "@/components/paginador";
 import { BorrarMovimiento, FormMovimiento, RefrescoMientrasLee, SubirComprobantes } from "./piezas";
@@ -32,11 +32,12 @@ export default async function PortalSocios({
   const esRoot = user.role === "admin";
   const sp = await searchParams;
 
-  const [resumen, socios, drive, usuarios] = await Promise.all([
+  const [resumen, socios, drive, usuarios, pagando] = await Promise.all([
     resumenSociedad(),
     listaSocios(),
     estadoDrive(),
     usuariosRegistrados(),
+    usuariosPagando(),
   ]);
   const { total } = await listarMovimientos(0, 0);
   const pag = paginaDe(sp.pagina, total);
@@ -73,6 +74,12 @@ export default async function PortalSocios({
             Ver usuarios y vencimiento de la prueba
           </Link>
         </div>
+        <StatTile
+          label="Pagando la membresía"
+          value={pagando.toLocaleString("es-CO")}
+          hint={usuarios.total ? `${Math.round((pagando / usuarios.total) * 100)} % de los registrados` : undefined}
+          accent="var(--green)"
+        />
         <StatTile label="Total invertido" value={pesos(resumen.invertido)} />
         {/* Ingresos y ganancia / por recuperar: solo los ve el root, no los socios. */}
         {esRoot && (

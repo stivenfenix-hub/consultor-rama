@@ -56,6 +56,20 @@ export async function usuariosRegistrados() {
   return { total, nuevosMes };
 }
 
+/** Abogados con la membresía pagada y vigente (sin el root ni los socios, que no pagan). */
+export async function usuariosPagando(): Promise<number> {
+  const { ensureColumn } = await import("./runtime-columns");
+  await Promise.all([
+    ensureColumn("User", "socio", "BOOLEAN NOT NULL DEFAULT false"),
+    ensureColumn("User", "paidUntil", "TIMESTAMPTZ"),
+  ]);
+  const [r] = await prisma.$queryRawUnsafe<{ n: number }[]>(
+    `SELECT count(*)::int AS n FROM "User"
+     WHERE role <> 'admin' AND NOT coalesce(socio, false) AND "paidUntil" > now()`,
+  );
+  return r?.n ?? 0;
+}
+
 /** Usuarios para la tabla del root, por páginas y con búsqueda opcional (nombre o correo). */
 export async function listUsers(
   opts: { pagina?: number; porPagina?: number; q?: string; /** Solo estos ids (filtro por estado). */ ids?: string[] } = {},
