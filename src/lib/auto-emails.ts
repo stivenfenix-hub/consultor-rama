@@ -335,6 +335,16 @@ export async function enviarRecordatoriosPendientes(): Promise<number> {
   return enviados;
 }
 
+/** ¿Tiene al menos 1 proceso (Rama, solo estados electrónicos o SIC)? */
+async function tieneProcesos(userId: string): Promise<boolean> {
+  const { conteoProcesosPorUsuario } = await import("./estados");
+  if (((await conteoProcesosPorUsuario([userId]).catch(() => new Map<string, number>())).get(userId) ?? 0) > 0) return true;
+  const [r] = await prisma
+    .$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM "SicRadicado" WHERE "userId" = $1`, userId)
+    .catch(() => [{ n: 0 }]);
+  return (r?.n ?? 0) > 0;
+}
+
 /** Avisos de "tu acceso vence pronto" y "tu acceso venció" (una vez por fecha). */
 export async function enviarAvisosDeSuscripcion(): Promise<number> {
   const { avisosDeVencimientoPendientes, marcarAviso, getPlan, usoProcesos } = await import("./subscription");
@@ -366,6 +376,10 @@ export async function enviarAvisosDeSuscripcion(): Promise<number> {
       // Cuenta vacía duplicada (el mismo celular tiene otra cuenta con procesos): no se avisa.
       const { esCuentaVaciaDuplicada } = await import("./whatsapp");
       if (await esCuentaVaciaDuplicada(id).catch(() => false)) continue;
+      // Sin ningún proceso (Rama, solo estados ni SIC) no aplican "vence pronto: siga recibiendo el
+      // resumen de sus procesos" ni "pausamos la revisión de sus procesos". A ese le llegan los
+      // mensajes de sin procesos y, al vencer, el "¿qué pasó?" (campana-vencido-sin-procesos).
+      if (!(await tieneProcesos(id))) continue;
       const dias = Math.max(1, Math.ceil((hasta.getTime() - Date.now()) / (24 * 60 * 60 * 1000)));
       try {
         const valor = await valorDe(id);
