@@ -40,7 +40,7 @@ Vi que su prueba terminó sin que alcanzara a cargar ningún proceso, y quería 
 
 Si quiere probarlo con calma, le puedo activar 15 días más sin costo. Respóndame y se los activo; si me manda un radicado, el Excel o una foto del listado, yo se los cargo.
 
-Si no le interesa, me dice y no le escribo más.`;
+Y si prefiere no recibir más mensajes, con toda confianza me avisa 🙏`;
 
 const ASUNTO_CORREO = "¿Qué pasó con su prueba de Estradox?";
 const TEXTO_CORREO = `Hola, {nombre}:
@@ -66,7 +66,7 @@ Si quiere seguir recibiendo el resumen de las 7:00 a. m., puede activar su plan 
 
 Si necesita unos días más para decidir o tiene alguna duda, respóndame y le ayudo.
 
-Si no le interesa, me dice y no le escribo más.`;
+Y si prefiere no recibir más mensajes, con toda confianza me avisa 🙏`;
 
 const ASUNTO_CORREO_CON = "Sus procesos ya no se están vigilando";
 const TEXTO_CORREO_CON = `Hola, {nombre}:

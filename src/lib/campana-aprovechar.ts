@@ -48,7 +48,7 @@ ${f.vigila} ${f.quedan}: es el mejor momento para tener ahí todos los que lleva
 
 Si no tiene tiempo, envíeme por aquí su listado (Excel o una foto) y yo se los cargo hoy.
 
-Si ya no le interesa, dígame y no le escribo más.`;
+Y si prefiere no recibir más mensajes, con toda confianza me avisa 🙏`;
 }
 
 export function correoAprovechar(nombre: string, radicados: number, actuaciones: number, dias: number) {

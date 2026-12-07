@@ -428,7 +428,7 @@ Desde mañana le llega a las 7:00 a. m. un resumen de estados y actuaciones nuev
 
 Si quiere probar primero, mándeme un proceso que revise a diario y mañana compara lo que le llega con lo que ve en la Rama.
 
-Si no le interesa, me dice y no le escribo más.`;
+Y si prefiere no recibir más mensajes, con toda confianza me avisa 🙏`;
 }
 
 /** Días desde el primer mensaje, y hasta cuándo vale la pena el seguimiento. */
