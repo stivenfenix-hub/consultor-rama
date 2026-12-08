@@ -769,8 +769,16 @@ export async function vencimientosDePrueba(): Promise<{ id: string; nombre: stri
 export async function extenderAcceso(userId: string, cantidad: { dias?: number; meses?: number }) {
   const s = await getSuscripcion(userId);
   const hasta = new Date(Math.max(Date.now(), s.accesoHasta?.getTime() ?? 0));
+  const desde = new Date(hasta);
   if (cantidad.meses) hasta.setUTCMonth(hasta.getUTCMonth() + cantidad.meses);
   if (cantidad.dias) hasta.setTime(hasta.getTime() + cantidad.dias * DIA_MS);
+  // Vacancia judicial (18 dic - 9 ene): a quien paga su primer plan se le suman
+  // los días de vacancia que caen en el periodo pagado (no se cobran).
+  if (cantidad.meses && !s.paidUntil) {
+    const { diasExtraPorVacancia } = await import("./vacancia");
+    const extra = diasExtraPorVacancia(desde, hasta);
+    if (extra > 0) hasta.setTime(hasta.getTime() + extra * DIA_MS);
+  }
   await prisma.$executeRawUnsafe(
     `UPDATE "User" SET "paidUntil" = $1 WHERE id = $2`,
     hasta,

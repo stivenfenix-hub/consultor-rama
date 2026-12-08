@@ -1,4 +1,5 @@
 import "server-only";
+import { VACANCIA_WA, vacanciaVigente } from "./vacancia";
 import { prisma } from "./db";
 import { ensureColumn } from "./runtime-columns";
 
@@ -142,7 +143,10 @@ Solo pegue los 23 dígitos y nosotros nos encargamos del resto. Si tiene alguna 
     case "porVencer":
     case "vencido": {
       // Recordatorio comercial (línea comercial, Manuela) con el enlace de pago.
-      const hola = `Hola${v.nombre ? `, ${palabraNombre(v.nombre)}` : ""}. Le escribe Manuela, de Estradox.`;
+      // Prueba gratis (nunca ha pagado) durante la vacancia: anuncia los días que no se cobran.
+      const hola =
+        `Hola${v.nombre ? `, ${palabraNombre(v.nombre)}` : ""}. Le escribe Manuela, de Estradox.` +
+        (v.prueba && vacanciaVigente() ? `\n\n${VACANCIA_WA}` : "");
       const url = `${APP_URL}/dashboard/suscripcion`;
       // Valor del mes con sus adicionales (si pasa de los incluidos).
       const valor = v.valor ?? `${v.precio} COP al mes`;

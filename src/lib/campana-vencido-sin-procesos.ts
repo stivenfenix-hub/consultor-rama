@@ -61,7 +61,7 @@ Su prueba gratis terminó {fecha}. Durante este mes vigilamos sus {procesos} en 
 
 Quería preguntarle: ¿qué le pareció? ¿Hubo algo que le faltó o que no funcionó como esperaba? Su opinión nos ayuda mucho.
 
-Si quiere seguir recibiendo el resumen de las 7:00 a. m., puede activar su plan aquí:
+{vacancia}Si quiere seguir recibiendo el resumen de las 7:00 a. m., puede activar su plan aquí:
 👉 https://app.estradox.com/dashboard/suscripcion
 
 Si necesita unos días más para decidir o tiene alguna duda, respóndame y le ayudo.
@@ -75,7 +75,7 @@ Le escribe Manuela, de Estradox. Su prueba gratis terminó **{fecha}**. Durante 
 
 Quería preguntarle: ¿qué le pareció? ¿Hubo algo que le faltó o que no funcionó como esperaba? Su opinión nos ayuda mucho.
 
-Si quiere seguir recibiendo cada mañana el resumen de estados y actuaciones nuevas, active su plan:
+{vacancia}Si quiere seguir recibiendo cada mañana el resumen de estados y actuaciones nuevas, active su plan:
 
 {boton:👉 Activar mi plan|https://app.estradox.com/dashboard/suscripcion}
 
@@ -212,13 +212,14 @@ export async function candidatosVencidoConProcesos(): Promise<ConProcesos[]> {
   return con.map((c) => ({ ...c, procesos: conteo.get(c.id) ?? 0, novedades: novDe.get(c.id) ?? 0 }));
 }
 
-function ponerCon(texto: string, u: ConProcesos) {
+function ponerCon(texto: string, u: ConProcesos, vacancia = "") {
   const dia = (d: Date) => d.toLocaleDateString("es-CO", { day: "numeric", month: "long", timeZone: "America/Bogota" });
   const fecha = dia(new Date(u.hasta)) === dia(new Date()) ? "hoy" : `el ${dia(new Date(u.hasta))}`;
   const procesos = u.procesos === 1 ? "1 proceso" : `${u.procesos} procesos`;
   const novedades =
     u.novedades > 0 ? `, y le avisamos de ${u.novedades === 1 ? "1 novedad" : `${u.novedades} novedades`} (actuaciones y estados)` : "";
   return poner(texto, palabra(u.firstName) || palabra(u.name))
+    .replace(/\{vacancia\}/g, vacancia ? `${vacancia}\n\n` : "")
     .replace(/\{fecha\}/g, fecha)
     .replace(/\{procesos\}/g, procesos)
     .replace(/\{novedades\}/g, novedades);
@@ -282,15 +283,17 @@ export async function enviarCampanaVencidoSinProcesos() {
   // Con procesos: qué vigilamos, qué le pareció y cómo seguir.
   const conProcesos = await candidatosVencidoConProcesos();
   const enlaceWaCon = await enlaceWhatsappComercial("Hola, Manuela. Tengo una pregunta sobre mi plan de Estradox.");
+  const { vacanciaVigente, VACANCIA_WA, VACANCIA_CORREO } = await import("./vacancia");
+  const vac = vacanciaVigente();
   for (const u of conProcesos) {
     const telefono = (u.whatsapp ?? "").replace(/\D/g, "");
     if (telefono) {
       whatsapp += await encolarWhatsapp([
-        { tipo: CAMPANA_VENCIDO_CON_PROCESOS, userId: u.id, telefono, mensaje: ponerCon(TEXTO_WA_VENCIDO_CON_PROCESOS, u) },
+        { tipo: CAMPANA_VENCIDO_CON_PROCESOS, userId: u.id, telefono, mensaje: ponerCon(TEXTO_WA_VENCIDO_CON_PROCESOS, u, vac ? VACANCIA_WA : "") },
       ]);
     }
     if (u.emailVerified) {
-      const texto = ponerCon(TEXTO_CORREO_CON, u).replace("{whatsapp}", enlaceWaCon);
+      const texto = ponerCon(TEXTO_CORREO_CON, u, vac ? VACANCIA_CORREO : "").replace("{whatsapp}", enlaceWaCon);
       correos += await prisma.$executeRawUnsafe(
         `INSERT INTO "CorreoCola" (campana, "userId", para, asunto, html, texto)
          SELECT $1, $2, $3, $4, $5, $6

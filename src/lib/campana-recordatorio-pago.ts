@@ -24,7 +24,7 @@ const ENLACE = "https://app.estradox.com/dashboard/suscripcion";
 const WA: string[] = [
   `Hola, {nombre}. Le escribe Manuela, de Estradox.
 
-Le recuerdo que su acceso venció {fecha} y sus {procesos} ya no se están vigilando: si sale un estado o una actuación nueva, no le va a llegar el aviso de las 7:00 a. m.
+{vacancia}Le recuerdo que su acceso venció {fecha} y sus {procesos} ya no se están vigilando: si sale un estado o una actuación nueva, no le va a llegar el aviso de las 7:00 a. m.
 
 Puede activar su plan desde {precio} al mes aquí:
 👉 ${ENLACE}
@@ -34,7 +34,7 @@ Si tiene alguna duda con el pago, respóndame y le ayudo.
 Y si prefiere no recibir más mensajes, con toda confianza me avisa 🙏`,
   `Hola, {nombre}. Soy Manuela, de Estradox.
 
-Sus {procesos} siguen guardados en su cuenta, pero desde {fecha} no los estamos revisando en la Rama Judicial ni en los estados electrónicos.
+{vacancia}Sus {procesos} siguen guardados en su cuenta, pero desde {fecha} no los estamos revisando en la Rama Judicial ni en los estados electrónicos.
 
 Para que vuelvan a vigilarse y le llegue el resumen cada mañana, active su plan (desde {precio} al mes):
 👉 ${ENLACE}
@@ -44,7 +44,7 @@ Si prefiere pagar por transferencia o necesita unos días, respóndame por aquí
 Y si prefiere no recibir más mensajes, con toda confianza me avisa 🙏`,
   `Hola, {nombre}. Le escribe Manuela, de Estradox.
 
-Un recordatorio rápido: su plan sigue pendiente de pago desde {fecha}, así que sus {procesos} no tienen vigilancia en este momento.
+{vacancia}Un recordatorio rápido: su plan sigue pendiente de pago desde {fecha}, así que sus {procesos} no tienen vigilancia en este momento.
 
 Lo activa en un minuto desde {precio} al mes:
 👉 ${ENLACE}
@@ -64,7 +64,7 @@ const CORREO = `Hola, {nombre}:
 
 Le escribe Manuela, de Estradox. Le recuerdo que su acceso venció **{fecha}** y sus **{procesos}** ya no se están vigilando en la Rama Judicial ni en los estados electrónicos: si sale un estado o una actuación nueva, no le va a llegar el aviso de las 7:00 a. m.
 
-Puede activar su plan desde **{precio} al mes**:
+{vacancia}Puede activar su plan desde **{precio} al mes**:
 
 {boton:👉 Activar mi plan|${ENLACE}}
 
@@ -98,6 +98,8 @@ export type CandidatoRecordatorio = {
   whatsapp: string | null;
   hasta: Date;
   procesos: number;
+  /** Ya pagó alguna vez (la vacancia solo se ofrece a quien nunca ha pagado). */
+  pagoAntes: boolean;
 };
 
 /** Quiénes lo reciben hoy (también para contarlos en seco). */
@@ -118,7 +120,7 @@ export async function candidatosRecordatorioPago(): Promise<CandidatoRecordatori
               ) AS hasta
        FROM "User" u
      )
-     SELECT id, email, "emailVerified", "firstName", name, "whatsapp", hasta FROM s
+     SELECT id, email, "emailVerified", "firstName", name, "whatsapp", hasta, "paidUntil" IS NOT NULL AS "pagoAntes" FROM s
      WHERE role <> 'admin' AND NOT es_socio AND NOT "marketingOptOut" AND "desactivadoAt" IS NULL
        AND (coalesce("whatsapp", '') <> '' OR "emailVerified" IS NOT NULL)
        -- Venció antes de hoy (Bogotá): el mismo día ya le llega "vencidoConProcesos".
@@ -147,11 +149,12 @@ export async function candidatosRecordatorioPago(): Promise<CandidatoRecordatori
     .filter((f) => f.procesos >= MIN_PROCESOS);
 }
 
-function poner(texto: string, u: CandidatoRecordatorio, precio: string) {
+function poner(texto: string, u: CandidatoRecordatorio, precio: string, vacancia = "") {
   const nombre = palabra(u.firstName) || palabra(u.name);
   const fecha = `el ${new Date(u.hasta).toLocaleDateString("es-CO", { day: "numeric", month: "long", timeZone: "America/Bogota" })}`;
   const t = nombre ? texto.replace(/\{nombre\}/g, nombre) : texto.replace(/, \{nombre\}/g, "");
   return t
+    .replace(/\{vacancia\}/g, vacancia ? `${vacancia}\n\n` : "")
     .replace(/\{fecha\}/g, fecha)
     .replace(/\{procesos\}/g, `${u.procesos} procesos`)
     .replace(/\{precio\}/g, precio);
@@ -178,15 +181,17 @@ export async function enviarRecordatorioPago() {
   const v = ((dia % WA.length) + WA.length) % WA.length;
   let whatsapp = 0;
   let correos = 0;
+  const { vacanciaVigente, VACANCIA_WA, VACANCIA_CORREO } = await import("./vacancia");
+  const conVacancia = (u: CandidatoRecordatorio) => vacanciaVigente() && !u.pagoAntes;
   for (const u of elegidos) {
     const telefono = (u.whatsapp ?? "").replace(/\D/g, "");
     if (telefono) {
       whatsapp += await encolarWhatsapp([
-        { tipo: CAMPANA_RECORDATORIO_PAGO, userId: u.id, telefono, mensaje: poner(WA[v], u, precio) },
+        { tipo: CAMPANA_RECORDATORIO_PAGO, userId: u.id, telefono, mensaje: poner(WA[v], u, precio, conVacancia(u) ? VACANCIA_WA : "") },
       ]);
     }
     if (u.emailVerified) {
-      const texto = poner(CORREO, u, precio).replace("{whatsapp}", enlaceWa);
+      const texto = poner(CORREO, u, precio, conVacancia(u) ? VACANCIA_CORREO : "").replace("{whatsapp}", enlaceWa);
       correos += await prisma.$executeRawUnsafe(
         `INSERT INTO "CorreoCola" (campana, "userId", para, asunto, html, texto)
          SELECT $1, $2, $3, $4, $5, $6

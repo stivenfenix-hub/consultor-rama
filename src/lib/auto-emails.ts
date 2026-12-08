@@ -243,10 +243,21 @@ export function renderEmail(kind: EmailKind, t: EmailTemplate, vars: EmailVars) 
   };
 }
 
+function conExtra(t: EmailTemplate, extra?: string): EmailTemplate {
+  if (!extra) return t;
+  const body = t.body.replace(/\r\n/g, "\n");
+  return {
+    ...t,
+    body: body.includes("[boton]") ? body.replace("[boton]", `${extra}\n\n[boton]`) : `${body}\n\n${extra}`,
+  };
+}
+
 export async function enviarPlantilla(
   kind: EmailKind,
   userId: string,
   vars: Omit<EmailVars, "nombre"> = {},
+  /** Párrafo adicional, antes del botón (p. ej. la vacancia judicial). */
+  extra?: string,
 ) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return;
@@ -255,7 +266,7 @@ export async function enviarPlantilla(
   const nombre = user.firstName || user.name || "";
   await sendMail({
     to: user.email,
-    ...renderEmail(kind, await getEmailTemplate(kind), { nombre, ...vars }),
+    ...renderEmail(kind, conExtra(await getEmailTemplate(kind), extra), { nombre, ...vars }),
   });
   // También queda en la campana de la plataforma (y en la app Android).
   const aviso = AVISO_APP[kind](vars);
@@ -391,7 +402,9 @@ export async function enviarAvisosDeSuscripcion(): Promise<number> {
           procesos: valor.procesos ? ` para tus ${valor.procesos} procesos` : "",
           acceso: prueba ? "tu prueba gratuita" : "tu plan",
         };
-        await enviarPlantilla(kind, id, vars);
+        // Prueba gratis (nunca ha pagado) durante la vacancia: los días que no se cobran.
+        const { vacanciaVigente, VACANCIA_CORREO_TU } = await import("./vacancia");
+        await enviarPlantilla(kind, id, vars, prueba && vacanciaVigente() ? VACANCIA_CORREO_TU : undefined);
         const tipoWa = kind === "subEnding" ? "porVencer" : "vencido";
         // WhatsApp comercial (Manuela) con el enlace de suscripción.
         await registrarAvisoWhatsapp(id, tipoWa, textoAutomatico(tipoWa, { fecha: vars.fecha, dias: vars.dias, precio: vars.precio, nombre, prueba, valor: valor.detalle }));
