@@ -667,6 +667,14 @@ export async function tick(opts: { forzar?: boolean } = {}) {
         error: e instanceof Error ? e.message : String(e),
       }));
     }
+    // Recordatorio diario de pago: vencidos con más de 5 procesos que no han pagado
+    // (WhatsApp + correo, una vez al día desde las 9 a.m., todos los días).
+    if (m >= 9 * 60 && m < 20 * 60) {
+      const { enviarRecordatorioPago } = await import("./campana-recordatorio-pago");
+      info.recordatorioPago = await enviarRecordatorioPago().catch((e) => ({
+        error: e instanceof Error ? e.message : String(e),
+      }));
+    }
     // Avisos de WhatsApp: en la misma corrida de las 7:00, en cuanto salieron
     // todos los resúmenes (si alguno sigue pendiente, a más tardar a las 9:00 a.m.).
     if (m >= REPORTE_WA && m < RESUMEN_HASTA) {
