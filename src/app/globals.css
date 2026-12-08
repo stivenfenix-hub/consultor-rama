@@ -2450,3 +2450,7 @@ html[data-tema="claro"] .logo-dia {
   font-size: 13px;
   font-weight: 600;
 }
+
+/* Root: registrar pago manual (ficha del usuario). */
+.pago-manual-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.pago-manual-grid label { display: flex; flex-direction: column; gap: 4px; }

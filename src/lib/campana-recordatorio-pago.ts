@@ -120,7 +120,7 @@ export async function candidatosRecordatorioPago(): Promise<CandidatoRecordatori
               ) AS hasta
        FROM "User" u
      )
-     SELECT id, email, "emailVerified", "firstName", name, "whatsapp", hasta, "paidUntil" IS NOT NULL AS "pagoAntes" FROM s
+     SELECT id, email, "emailVerified", "firstName", name, "whatsapp", hasta, EXISTS (SELECT 1 FROM "BoldPayment" b WHERE b."userId" = s.id AND b.status = 'PAID' AND b.tipo = 'plan') AS "pagoAntes" FROM s
      WHERE role <> 'admin' AND NOT es_socio AND NOT "marketingOptOut" AND "desactivadoAt" IS NULL
        AND (coalesce("whatsapp", '') <> '' OR "emailVerified" IS NOT NULL)
        -- Venció antes de hoy (Bogotá): el mismo día ya le llega "vencidoConProcesos".

@@ -766,6 +766,16 @@ export async function vencimientosDePrueba(): Promise<{ id: string; nombre: stri
  * Suma acceso desde que termina el actual (o desde hoy si ya venció): días
  * (regalo del root) o meses calendario (pago de un paquete).
  */
+/** Pagos de plan aprobados del usuario (Bold y manuales). */
+export async function pagosDePlanAprobados(userId: string): Promise<number> {
+  await ensureSchema();
+  const [r] = await prisma.$queryRawUnsafe<{ n: bigint }[]>(
+    `SELECT count(*) AS n FROM "BoldPayment" WHERE "userId" = $1 AND status = 'PAID' AND tipo = 'plan'`,
+    userId,
+  );
+  return Number(r?.n ?? 0);
+}
+
 export async function extenderAcceso(userId: string, cantidad: { dias?: number; meses?: number }) {
   const s = await getSuscripcion(userId);
   const hasta = new Date(Math.max(Date.now(), s.accesoHasta?.getTime() ?? 0));
@@ -773,8 +783,10 @@ export async function extenderAcceso(userId: string, cantidad: { dias?: number; 
   if (cantidad.meses) hasta.setUTCMonth(hasta.getUTCMonth() + cantidad.meses);
   if (cantidad.dias) hasta.setTime(hasta.getTime() + cantidad.dias * DIA_MS);
   // Vacancia judicial (18 dic - 9 ene): a quien paga su primer plan se le suman
-  // los días de vacancia que caen en el periodo pagado (no se cobran).
-  if (cantidad.meses && !s.paidUntil) {
+  // los días de vacancia que caen en el periodo pagado (no se cobran). "Primer
+  // plan" = ningún pago de plan aprobado antes que este (el que se acredita ya
+  // está marcado PAID); los días regalados por el root no cuentan como pago.
+  if (cantidad.meses && (await pagosDePlanAprobados(userId)) <= 1) {
     const { diasExtraPorVacancia } = await import("./vacancia");
     const extra = diasExtraPorVacancia(desde, hasta);
     if (extra > 0) hasta.setTime(hasta.getTime() + extra * DIA_MS);

@@ -15,6 +15,9 @@ import { estadosActivo, hallazgosDelUsuario, totalHallazgos, vigiladosDelUsuario
 import { Paginador, POR_PAGINA, paginaDe } from "@/components/paginador";
 import { explicacionCorta, separarEstados } from "@/lib/textos-estados";
 import { detalleSicUsuario } from "@/lib/sic";
+import { getPlan, getSuscripcion } from "@/lib/subscription";
+import { METODOS_PAGO_MANUAL, pagosParaRoot } from "@/lib/pagos-manuales";
+import { PagoManual } from "./pago-manual";
 
 const hora = (d: Date | null) =>
   d ? new Date(d).toLocaleString("es-CO", { timeZone: "America/Bogota" }) : "—";
@@ -41,13 +44,16 @@ export default async function CargasUsuario({
   if (!user) notFound();
 
   const desdeDe = (v: string | undefined) => (Math.max(1, Number(v) || 1) - 1) * POR_PAGINA;
-  const [detalle, libre, estados, socio, firmas, sic] = await Promise.all([
+  const [detalle, libre, estados, socio, firmas, sic, plan, sub, pagos] = await Promise.all([
     detalleCargasUsuario(userId, { cargas: desdeDe(sp.pc), reintentos: desdeDe(sp.pr), procesos: desdeDe(sp.pp) }),
     sinLimiteManual({ id: userId, role: user.role }),
     estadosActivo(userId),
     esSocio(userId),
     resumenFirmas(userId).catch(() => null),
     detalleSicUsuario(userId, { radicados: desdeDe(sp.ps), cargas: desdeDe(sp.psc) }).catch(() => null),
+    getPlan(),
+    getSuscripcion(userId),
+    pagosParaRoot(userId).catch(() => []),
   ]);
   const { cargas, reintentos, procesos, totales } = detalle;
   const pagC = paginaDe(sp.pc, totales.cargas);
@@ -113,6 +119,46 @@ export default async function CargasUsuario({
         <div style={{ height: 8 }} />
         <Interruptor userId={userId} valor={estados} tipo="estados" />
       </div>
+
+      {user.role !== "admin" && (
+        <div className="card">
+          <h2 style={{ marginTop: 0 }}>Pagos</h2>
+          <p className="muted small" style={{ marginTop: 0 }}>
+            {sub.estado === "vencida" ? "Acceso vencido" : sub.estado === "prueba" ? "En prueba gratis" : "Plan pagado"}
+            {sub.accesoHasta && ` · ${sub.estado === "vencida" ? "venció" : "hasta"} el ${new Date(sub.accesoHasta).toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Bogota" })}`}
+          </p>
+          {pagos.length > 0 && (
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>Fecha</th><th>Paquete</th><th>Valor</th><th>Medio</th><th>Comprobante</th></tr></thead>
+                <tbody>
+                  {pagos.map((p) => (
+                    <tr key={p.id}>
+                      <td className="small">{new Date(p.paidAt ?? p.createdAt).toLocaleDateString("es-CO", { timeZone: "America/Bogota" })}</td>
+                      <td className="small">{p.tipo === "plan" ? (p.meses === 1 ? "1 mes" : `${p.meses} meses`) : p.tipo === "adicionales" ? "Adicionales" : "Firma"}</td>
+                      <td>${p.amount.toLocaleString("es-CO")}</td>
+                      <td className="small">
+                        {p.paymentId === "manual" ? `${p.metodo ?? "Manual"} (manual)` : "Bold"}
+                        {p.nota && <div className="muted">{p.nota}</div>}
+                      </td>
+                      <td className="small">
+                        {p.comprobante ? (
+                          <a href={`/api/admin/pago-manual?id=${encodeURIComponent(p.id)}`} target="_blank" rel="noopener noreferrer">Ver</a>
+                        ) : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <h3 style={{ marginBottom: 6 }}>Registrar pago manual</h3>
+          <p className="muted small" style={{ marginTop: 0 }}>
+            Para cuando no pudo pagar por Bold (transferencia, Nequi, efectivo…). Adjunta el comprobante.
+          </p>
+          <PagoManual userId={userId} paquetes={plan.paquetes} metodos={METODOS_PAGO_MANUAL} />
+        </div>
+      )}
 
       {user.role !== "admin" && (
         <div className="card">
