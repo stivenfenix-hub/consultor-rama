@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import Link from "next/link";
 import { loginAction, resendVerificationAction } from "@/app/actions";
 
-export function LoginForm() {
+export function LoginForm({ next }: { next?: string | null }) {
   const [state, formAction, pending] = useActionState(loginAction, {});
   const [resendState, resendAction, resending] = useActionState(
     resendVerificationAction,
@@ -14,6 +14,7 @@ export function LoginForm() {
   return (
     <>
       <form action={formAction} style={{ marginTop: 16 }}>
+        {next && <input type="hidden" name="next" value={next} />}
         <label className="small muted" htmlFor="email">
           Correo
         </label>

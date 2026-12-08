@@ -108,7 +108,9 @@ export async function loginAction(
   const res = await loginWithPassword(email, password);
   if (res.status === "invalid") return { error: "Correo o contraseña incorrectos." };
   if (res.status === "desactivada") return { error: MSG_CUENTA_DESACTIVADA };
-  redirect(homePath(res.role));
+  // Vuelve a la página del panel que pidió antes de ingresar (si la hay).
+  const { destinoSeguro } = await import("@/lib/destino-login");
+  redirect(destinoSeguro(String(formData.get("next") ?? "")) ?? homePath(res.role));
 }
 
 // ---------- Registro ----------

@@ -6,6 +6,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { LoginForm } from "./login-form";
 import { GoogleButton } from "@/components/google-button";
 import { MSG_CUENTA_DESACTIVADA } from "@/lib/cuenta-desactivada";
+import { destinoSeguro } from "@/lib/destino-login";
 
 // /login?google=cancelado y demás variantes son la misma página para Google.
 export const metadata = { title: "Ingresar · Estradox", alternates: { canonical: "/login" } };
@@ -19,11 +20,13 @@ const ERROR_GOOGLE: Record<string, string> = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ google?: string }>;
+  searchParams: Promise<{ google?: string; next?: string }>;
 }) {
-  const { google } = await searchParams;
+  const { google, next } = await searchParams;
+  // Página del panel que pidió antes de ingresar (p. ej. /dashboard/suscripcion).
+  const destino = destinoSeguro(next);
   const user = await getCurrentUser();
-  if (user) redirect(homePath(user.role));
+  if (user) redirect(destino ?? homePath(user.role));
   const s = await getSiteSettings();
 
   return (
@@ -42,8 +45,8 @@ export default async function LoginPage({
           {google && ERROR_GOOGLE[google] && (
             <div className="error" style={{ marginTop: 12 }}>{ERROR_GOOGLE[google]}</div>
           )}
-          <GoogleButton separador="o ingresa con tu correo" />
-          <LoginForm />
+          <GoogleButton separador="o ingresa con tu correo" next={destino} />
+          <LoginForm next={destino} />
           <div className="login-by">
             <span>By</span>
             <a href={s.byUrl} target="_blank" rel="noopener noreferrer">

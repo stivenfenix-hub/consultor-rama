@@ -5,12 +5,12 @@ import { googleConfigurado } from "@/lib/google-auth";
  * "Continuar con Google" (login y registro). No se muestra mientras no estén
  * GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET en el servidor.
  */
-export function GoogleButton({ separador }: { separador: string }) {
+export function GoogleButton({ separador, next }: { separador: string; next?: string | null }) {
   if (!googleConfigurado()) return null;
   return (
     <div style={{ marginTop: 16 }}>
       {/* Enlace normal (no fetch): el navegador debe ir a Google. */}
-      <a href="/api/auth/google/start" className="btn inbox-btn" style={{ width: "100%", justifyContent: "center" }}>
+      <a href={next ? `/api/auth/google/start?next=${encodeURIComponent(next)}` : "/api/auth/google/start"} className="btn inbox-btn" style={{ width: "100%", justifyContent: "center" }}>
         <span className="inbox-logo">
           <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
             <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z" />

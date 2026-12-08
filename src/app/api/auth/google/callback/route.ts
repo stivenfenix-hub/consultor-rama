@@ -17,6 +17,9 @@ export async function GET(req: NextRequest) {
   const jar = await cookies();
   const [state, verifier] = (jar.get(COOKIE_ESTADO)?.value ?? "").split(".");
   jar.delete(COOKIE_ESTADO);
+  const { COOKIE_DESTINO, destinoSeguro } = await import("@/lib/destino-login");
+  const volverA = destinoSeguro(jar.get(COOKIE_DESTINO)?.value);
+  jar.delete(COOKIE_DESTINO);
 
   const code = q.get("code");
   // Canceló en Google, o el estado no coincide (enlace viejo o manipulado).
@@ -40,7 +43,7 @@ export async function GET(req: NextRequest) {
       await marcarRegistroNuevo(user.id, user.email); // conversión para el Píxel de Meta
     }
     // El WhatsApp es obligatorio: si no lo tiene, se le pide antes de entrar.
-    destino = (await getWhatsapp(user.id)) ? homePath(user.role) : "/completar-registro";
+    destino = (await getWhatsapp(user.id)) ? (volverA ?? homePath(user.role)) : "/completar-registro";
     }
   } catch (e) {
     console.error("[google] error", e);

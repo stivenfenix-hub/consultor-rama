@@ -26,7 +26,12 @@ export default async function AppLayout({
   children: React.ReactNode;
 }) {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) {
+    // Sesión vencida o inválida: al login, y al ingresar vuelve a esta página.
+    const hh = await headers();
+    const { loginCon } = await import("@/lib/destino-login");
+    redirect(loginCon((hh.get("x-pathname") ?? "") + (hh.get("x-search") ?? "")));
+  }
   const [settings, sub, h, sinWhatsapp, whatsapp, waActuaciones, carga] = await Promise.all([
     getSiteSettings(),
     getSuscripcion(user.id),
