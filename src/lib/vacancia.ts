@@ -1,18 +1,18 @@
 /**
  * Vacancia judicial de fin de año (8 dic 2026, pedido del dueño): del 18 de
- * diciembre al 9 de enero los juzgados salen a vacaciones, así que esos días no
+ * diciembre al lunes 4 de enero los juzgados salen a vacaciones, así que esos días no
  * se cobran. A quien NUNCA ha pagado y activa su plan, se le suman al plan los
- * días de vacancia que caen dentro del periodo que paga (hasta 23 días).
+ * días de vacancia que caen dentro del periodo que paga (hasta 18 días).
  *
  * Los mensajes de cobro (WhatsApp y correo) lo anuncian, con emojis de Navidad,
- * mientras la vacancia no haya terminado; después del 9 de enero vuelven solos
+ * mientras la vacancia no haya terminado; después del 4 de enero vuelven solos
  * al texto normal y el pago ya no suma nada.
  */
 
 /** 18 dic 2026, 00:00 Bogotá. */
 export const VACANCIA_DESDE = new Date("2026-12-18T05:00:00Z");
-/** 10 ene 2027, 00:00 Bogotá (el 9 de enero es el último día de vacancia). */
-export const VACANCIA_HASTA = new Date("2027-01-10T05:00:00Z");
+/** 5 ene 2027, 00:00 Bogotá (el lunes 4 de enero es el último día que no se cobra; antes era el 9). */
+export const VACANCIA_HASTA = new Date("2027-01-05T05:00:00Z");
 const DIA_MS = 24 * 60 * 60 * 1000;
 
 /** ¿Se anuncia todavía (la vacancia no ha terminado)? */
@@ -28,18 +28,18 @@ export function diasDeVacancia(desde: Date, hasta: Date) {
 }
 
 /** Párrafo para WhatsApp (texto plano). */
-export const VACANCIA_WA = `🎄 Buena noticia: del 18 de diciembre al 9 de enero los juzgados salen a vacaciones, así que esos días no se le cobran 🎁. Si activa su plan ahora, le sumamos esos días gratis a su plan ⛄✨`;
+export const VACANCIA_WA = `🎄 Buena noticia: del 18 de diciembre al lunes 4 de enero los juzgados salen a vacaciones, así que esos días no se le cobran 🎁. Si activa su plan ahora, le sumamos esos días gratis a su plan ⛄✨`;
 
 /** Párrafo para correo (admite **negrita**). */
-export const VACANCIA_CORREO = `🎄 **Buena noticia:** del **18 de diciembre al 9 de enero** los juzgados salen a vacaciones, así que esos días **no se le cobran** 🎁. Si activa su plan ahora, le sumamos esos días gratis a su plan ⛄✨`;
+export const VACANCIA_CORREO = `🎄 **Buena noticia:** del **18 de diciembre al lunes 4 de enero** los juzgados salen a vacaciones, así que esos días **no se le cobran** 🎁. Si activa su plan ahora, le sumamos esos días gratis a su plan ⛄✨`;
 
 /** Párrafo para los correos automáticos de suscripción (van en "tú"). */
-export const VACANCIA_CORREO_TU = `🎄 **Buena noticia:** del **18 de diciembre al 9 de enero** los juzgados salen a vacaciones, así que esos días **no se te cobran** 🎁. Si activas tu plan ahora, te sumamos esos días gratis a tu plan ⛄✨`;
+export const VACANCIA_CORREO_TU = `🎄 **Buena noticia:** del **18 de diciembre al lunes 4 de enero** los juzgados salen a vacaciones, así que esos días **no se te cobran** 🎁. Si activas tu plan ahora, te sumamos esos días gratis a tu plan ⛄✨`;
 
 /**
  * Días que se suman a un plan pagado de [desde, hasta): los de vacancia dentro del
  * periodo, contando también los que entran al alargarlo (pagar un mes el 8 de
- * diciembre termina el 8 de enero; con la suma, el 9 de enero también cuenta).
+ * diciembre termina en plena vacancia; con la suma, los días que entran también cuentan).
  */
 export function diasExtraPorVacancia(desde: Date, hasta: Date) {
   let extra = 0;

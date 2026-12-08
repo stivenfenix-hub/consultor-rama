@@ -782,7 +782,7 @@ export async function extenderAcceso(userId: string, cantidad: { dias?: number; 
   const desde = new Date(hasta);
   if (cantidad.meses) hasta.setUTCMonth(hasta.getUTCMonth() + cantidad.meses);
   if (cantidad.dias) hasta.setTime(hasta.getTime() + cantidad.dias * DIA_MS);
-  // Vacancia judicial (18 dic - 9 ene): a quien paga su primer plan se le suman
+  // Vacancia judicial (18 dic - lunes 4 ene): a quien paga su primer plan se le suman
   // los días de vacancia que caen en el periodo pagado (no se cobran). "Primer
   // plan" = ningún pago de plan aprobado antes que este (el que se acredita ya
   // está marcado PAID); los días regalados por el root no cuentan como pago.
