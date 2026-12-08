@@ -593,6 +593,8 @@ export async function marcarVistasAction(caseId: string) {
   });
   if (!caso) return;
   await marcarVistas(caseId);
+  const { marcarHallazgosVistosDelRadicado } = await import("@/lib/estados");
+  await marcarHallazgosVistosDelRadicado(user.id, caso.radicado).catch(() => {});
   revalidatePath(`/dashboard/procesos/${caseId}`);
   revalidatePath("/dashboard/procesos");
   revalidatePath("/dashboard");

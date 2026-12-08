@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { after } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { CaseActions } from "./case-actions";
@@ -47,6 +48,16 @@ export default async function CaseDetail({
     },
   });
   if (!caso) notFound();
+
+  // Al abrir el proceso, lo nuevo queda visto (8 dic 2026): en esta visita sigue
+  // marcado como "nueva" (los datos ya se leyeron), y desaparece en la siguiente
+  // y en la lista de procesos. El botón "Marcar vistas" lo quita al instante.
+  after(async () => {
+    const { marcarVistas } = await import("@/lib/sync");
+    const { marcarHallazgosVistosDelRadicado } = await import("@/lib/estados");
+    if (caso.unseenCount > 0) await marcarVistas(caso.id).catch((e) => console.error("[vistas]", e));
+    await marcarHallazgosVistosDelRadicado(user.id, caso.radicado).catch(() => {});
+  });
 
   // Estados electrónicos donde salió el radicado.
   const estados = (await estadosActivo(user.id))

@@ -1221,6 +1221,16 @@ export async function marcarHallazgosVistos(userId: string) {
   await prisma.$executeRawUnsafe(`UPDATE "EstadoHallazgo" SET visto = true WHERE "userId" = $1 AND NOT visto`, userId);
 }
 
+/** Hallazgos de un radicado vistos (al abrir el proceso o con "Marcar vistas"). */
+export async function marcarHallazgosVistosDelRadicado(userId: string, radicado: string) {
+  await asegurarTablas();
+  await prisma.$executeRawUnsafe(
+    `UPDATE "EstadoHallazgo" SET visto = true WHERE "userId" = $1 AND radicado = $2 AND NOT visto`,
+    userId,
+    radicado,
+  );
+}
+
 export async function hallazgosSinVer(userId: string): Promise<number> {
   await asegurarTablas();
   const [r] = await prisma.$queryRawUnsafe<{ n: bigint }[]>(
