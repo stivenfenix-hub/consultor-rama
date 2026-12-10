@@ -796,6 +796,37 @@ export async function extenderAcceso(userId: string, cantidad: { dias?: number; 
     hasta,
     userId,
   );
+  // Pagó: los cobros que aún no salieron ya no aplican (10 dic 2026: una clienta pagó
+  // de noche y a la mañana siguiente le llegó "su prueba venció").
+  if (cantidad.meses) await cancelarCobrosPendientes(userId).catch((e) => console.error("[pago] cancelar cobros", e));
+}
+
+/** WhatsApp, correos y avisos de cobro pendientes de un usuario que acaba de pagar. */
+async function cancelarCobrosPendientes(userId: string) {
+  const tipos = ["porVencer", "vencido", "vencidoConProcesos", "vencidoSinProcesos", "recordatorioPago"];
+  await prisma
+    .$executeRawUnsafe(
+      `UPDATE "WaMensaje" SET estado = 'cancelado', error = 'ya pagó'
+       WHERE "userId" = $1 AND estado IN ('pendiente', 'espera') AND tipo = ANY($2::text[])`,
+      userId,
+      tipos,
+    )
+    .catch(() => 0);
+  await prisma
+    .$executeRawUnsafe(
+      `UPDATE "CorreoCola" SET estado = 'cancelado', error = 'ya pagó'
+       WHERE "userId" = $1 AND estado = 'pendiente' AND campana = ANY($2::text[])`,
+      userId,
+      tipos,
+    )
+    .catch(() => 0);
+  await prisma
+    .$executeRawUnsafe(
+      `UPDATE "AvisoWhatsapp" SET "reportadoAt" = now()
+       WHERE "userId" = $1 AND "reportadoAt" IS NULL AND tipo IN ('porVencer', 'vencido')`,
+      userId,
+    )
+    .catch(() => 0);
 }
 
 /**

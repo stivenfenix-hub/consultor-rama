@@ -236,9 +236,29 @@ export async function enviarReporteWhatsapp(opts: { forzar?: boolean } = {}) {
   if (!opts.forzar && s?.f === hoy) return { omitido: "ya enviado hoy" };
 
   const avisos = await prisma.$queryRawUnsafe<
-    { id: number; userId: string; tipo: string; mensaje: string; firstName: string | null; name: string | null; whatsapp: string | null }[]
+    {
+      id: number;
+      userId: string;
+      tipo: string;
+      mensaje: string;
+      firstName: string | null;
+      name: string | null;
+      whatsapp: string | null;
+      sobra: boolean;
+    }[]
   >(
-    `SELECT a.id, a."userId", a.tipo, a.mensaje, u."firstName", u.name, u."whatsapp"
+    // "sobra" (10 dic 2026): avisos de pago que ya no aplican y no se envían (igual se marcan):
+    //  - pagó después de que se guardó el aviso (pagó de noche y a las 7 a.m. le llegaba "venció");
+    //  - "venció" cuando ese día ya le llegó el mensaje de cierre de la prueba (vencidoConProcesos /
+    //    vencidoSinProcesos), que lo reemplaza.
+    `SELECT a.id, a."userId", a.tipo, a.mensaje, u."firstName", u.name, u."whatsapp",
+            (a.tipo IN ('porVencer', 'vencido') AND (
+               EXISTS (SELECT 1 FROM "BoldPayment" b WHERE b."userId" = a."userId" AND b.status = 'PAID'
+                         AND b.tipo = 'plan' AND b."paidAt" > a."createdAt")
+               OR (a.tipo = 'vencido' AND EXISTS (SELECT 1 FROM "WaMensaje" m WHERE m."userId" = a."userId"
+                         AND m.tipo IN ('vencidoConProcesos', 'vencidoSinProcesos')
+                         AND m."createdAt" > a."createdAt" - interval '2 days'))
+            )) AS sobra
      FROM "AvisoWhatsapp" a JOIN "User" u ON u.id = a."userId"
      WHERE a."reportadoAt" IS NULL
      ORDER BY a."createdAt"`,
@@ -246,7 +266,7 @@ export async function enviarReporteWhatsapp(opts: { forzar?: boolean } = {}) {
   // Actuaciones por WhatsApp: solo a quien lo activó (burbuja o Configuración).
   const { conWaActuaciones } = await import("./whatsapp");
   const activaron = await conWaActuaciones([...new Set(avisos.map((a) => a.userId))]);
-  const filas = agruparPorAbogado(avisos).filter(
+  const filas = agruparPorAbogado(avisos.filter((a) => !a.sobra)).filter(
     (f) => f.tipo !== "actuaciones" || activaron.has(f.userId),
   );
   const marcar = async () => {
