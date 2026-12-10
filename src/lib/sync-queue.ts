@@ -690,6 +690,10 @@ export async function tick(opts: { forzar?: boolean } = {}) {
 
     // ¿La Rama está respondiendo? Si falla seguido, avisa al root.
     info.rama = await revisarRama().catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
+    // Procesos que otra cuenta ya tenía (posible cuenta para no pagar): aviso al root.
+    info.repetidos = await import("./radicados-repetidos")
+      .then((m) => m.revisarRadicadosRepetidos())
+      .catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
     // Radicados que la Rama no respondió al agregarlos: se reintentan solos.
     info.reintentos = await procesarReintentos().catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
     // Documentos que no llegaron al agregar el proceso (la Rama falló).

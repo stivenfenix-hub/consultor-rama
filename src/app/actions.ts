@@ -793,6 +793,15 @@ export async function eliminarUsuarioAction(userId: string): Promise<ActionState
  * Root: desactiva una cuenta en vez de eliminarla. Deja de vigilar y de escribirle
  * y no puede entrar, pero se conservan procesos, pagos, firmas y autorización de datos.
  */
+/** Root: un par de cuentas con procesos repetidos no es trampa (no vuelve a avisar). */
+export async function ignorarRepetidoAction(userId: string, otroUserId: string): Promise<ActionState> {
+  await requireAdmin();
+  const { ignorarPar } = await import("@/lib/radicados-repetidos");
+  await ignorarPar(userId, otroUserId);
+  revalidatePath("/dashboard/admin/usuarios/repetidos");
+  return { ok: "Listo: no se vuelve a avisar por estas cuentas." };
+}
+
 export async function desactivarUsuarioAction(userId: string): Promise<ActionState> {
   const admin = await requireAdmin();
   const user = await prisma.user.findUnique({ where: { id: userId } });
@@ -802,6 +811,7 @@ export async function desactivarUsuarioAction(userId: string): Promise<ActionSta
   }
   await desactivarCuenta(userId);
   revalidatePath("/dashboard/admin/usuarios");
+  revalidatePath("/dashboard/admin/usuarios/repetidos");
   return { ok: `Cuenta de ${user.email} desactivada.` };
 }
 
@@ -811,6 +821,7 @@ export async function reactivarUsuarioAction(userId: string): Promise<ActionStat
   if (!user) return { error: "El usuario ya no existe." };
   await reactivarCuenta(userId);
   revalidatePath("/dashboard/admin/usuarios");
+  revalidatePath("/dashboard/admin/usuarios/repetidos");
   return { ok: `Cuenta de ${user.email} reactivada.` };
 }
 
