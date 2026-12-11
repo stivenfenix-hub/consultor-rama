@@ -882,17 +882,32 @@ async function revisarDespacho(despacho: string) {
     return { despacho, error: msg };
   }
 
-  // Solo el último estado publicado (no traslados, entradas, etc.).
-  const ultimo = items
+  // Estados (no traslados, entradas, etc.) que salieron desde la última revisión.
+  // 11 dic 2026: antes solo se leía el último; si el juzgado publicaba dos entre
+  // revisiones (o dos el mismo día), el anterior nunca se leía. Ahora se leen
+  // todos los que no se han leído y son del día del último ya guardado o después
+  // (máximo 5). Si del juzgado no hay nada guardado, solo el último (sin ráfagas).
+  const estados = items
     .filter((i) => /estado/i.test(i.titulo))
-    .sort((a, b) => (b.fecha ?? "").localeCompare(a.fecha ?? "") || Number(b.id) - Number(a.id))[0];
-  const ya = ultimo
-    ? (await prisma.$queryRawUnsafe<{ id: string }[]>(`SELECT id FROM "EstadoPublicacion" WHERE id = $1`, ultimo.id))
-        .length > 0
-    : true;
+    .sort((a, b) => (b.fecha ?? "").localeCompare(a.fecha ?? "") || Number(b.id) - Number(a.id));
+  const guardados = estados.length
+    ? await prisma.$queryRawUnsafe<{ id: string }[]>(
+        `SELECT id FROM "EstadoPublicacion" WHERE id = ANY($1::text[])`,
+        estados.map((e) => e.id),
+      )
+    : [];
+  const yaLeidos = new Set(guardados.map((g) => g.id));
+  const [ref] = await prisma.$queryRawUnsafe<{ fecha: string | null }[]>(
+    `SELECT to_char(max(fecha), 'YYYY-MM-DD') AS fecha FROM "EstadoPublicacion" WHERE despacho = $1`,
+    despacho,
+  );
+  const desdeFecha = ref?.fecha ?? null;
+  const porLeer = desdeFecha
+    ? estados.filter((e) => !yaLeidos.has(e.id) && (e.fecha === null || e.fecha >= desdeFecha)).slice(0, 5)
+    : estados.slice(0, 1).filter((e) => !yaLeidos.has(e.id));
   let nuevas = 0;
   const leidas: Pub[] = [];
-  for (const it of ya || !ultimo ? [] : [ultimo]) {
+  for (const it of porLeer) {
     try {
       const archivos = await leerPublicacion(it.id, { despacho, fecha: it.fecha ?? null });
       leidas.push({ id: it.id, titulo: it.titulo, fecha: it.fecha ? new Date(it.fecha) : null, archivos });
