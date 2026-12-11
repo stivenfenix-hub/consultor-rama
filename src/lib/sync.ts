@@ -16,6 +16,7 @@ import {
   type Documento as RamaDocumento,
 } from "./rama";
 import { sendMail } from "./mailer";
+import { guardarDespachoActual } from "./despacho-actual";
 import { after } from "next/server";
 import { explicacionCorta, PREFIJO_ESTADOS, PREFIJO_SEGUNDO_PLANO } from "./textos-estados";
 
@@ -643,6 +644,7 @@ export async function sincronizarProceso(
     }
 
     const masReciente = laMasReciente(actuaciones); // no siempre vienen ordenadas
+    await guardarDespachoActual([caseId], detalle.codDespachoCompleto);
     const nuevasNoVistas = opts.marcarComoVistas ? 0 : nuevas.length;
 
     await prisma.case.update({

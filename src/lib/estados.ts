@@ -61,6 +61,8 @@ function asegurarTablas() {
 
 async function crearTablas() {
   await ensureColumn("User", "estadosActivo", "BOOLEAN NOT NULL DEFAULT true");
+  // Despacho actual del proceso según la Rama (ver despacho-actual.ts).
+  await ensureColumn("Case", "codDespacho", "TEXT");
   // Cuentas desactivadas por el root: no se vigilan (ver cuenta-desactivada.ts).
   await ensureColumn("User", "desactivadoAt", "TIMESTAMPTZ");
   // Las que usa CON_ACCESO (las crea subscription.ts; aquí por si el VPS arranca primero).
@@ -184,6 +186,11 @@ export async function marcarEstadosAvisados(userId: string) {
 
 const despachoDe = (radicado: string) => radicado.slice(0, 12);
 
+type Seguimiento = { userId: string; radicado: string; despachos: string[] };
+
+/** Despachos de todos los seguimientos: el del número y, si el proceso subió a un tribunal, el actual. */
+const despachosDeTodos = (segs: Seguimiento[]) => [...new Set(segs.flatMap((s) => s.despachos))];
+
 // ---------- Quién vigila qué ----------
 /**
  * Cuenta con prueba o plan vigente (mismo criterio que calcular() en subscription.ts).
@@ -203,23 +210,32 @@ async function olvidarCruzadosVencidos() {
 }
 
 /** Radicados vigilados: los procesos del usuario y los que intentó agregar (aunque la Rama no los tenga). */
-async function seguimientos(filtro: { despacho?: string; userId?: string } = {}) {
+async function seguimientos(filtro: { despacho?: string; userId?: string } = {}): Promise<Seguimiento[]> {
   await asegurarTablas();
   // Las páginas de un abogado piden solo lo suyo (antes traían los de todos).
   // Para todos: solo cuentas con prueba o plan vigente.
   const deUsuario = filtro.userId ? `AND u.id = $1` : `AND ${CON_ACCESO}`;
-  const filas = await prisma.$queryRawUnsafe<{ userId: string; radicado: string }[]>(
-    `SELECT DISTINCT r."userId", r.radicado FROM (
-       SELECT c."userId", c.radicado FROM "Case" c JOIN "User" u ON u.id = c."userId" WHERE u."estadosActivo" AND u."desactivadoAt" IS NULL ${deUsuario}
+  const filas = await prisma.$queryRawUnsafe<{ userId: string; radicado: string; cod: string | null }[]>(
+    `SELECT DISTINCT r."userId", r.radicado, r.cod FROM (
+       SELECT c."userId", c.radicado, c."codDespacho" AS cod FROM "Case" c JOIN "User" u ON u.id = c."userId" WHERE u."estadosActivo" AND u."desactivadoAt" IS NULL ${deUsuario}
        UNION
        SELECT cp."userId", (regexp_matches(
-         coalesce(cp.radicados, '') || ' ' || coalesce(cp.error, '') || ' ' || coalesce(cp.ok, ''), '\\d{23}', 'g'))[1]
+         coalesce(cp.radicados, '') || ' ' || coalesce(cp.error, '') || ' ' || coalesce(cp.ok, ''), '\\d{23}', 'g'))[1], NULL
        FROM "CargaProcesos" cp JOIN "User" u ON u.id = cp."userId" WHERE u."estadosActivo" AND u."desactivadoAt" IS NULL ${deUsuario}
      ) r
      WHERE NOT EXISTS (SELECT 1 FROM "EstadoQuitado" q WHERE q."userId" = r."userId" AND q.radicado = r.radicado)`,
     ...(filtro.userId ? [filtro.userId] : []),
   );
-  return filtro.despacho ? filas.filter((f) => despachoDe(f.radicado) === filtro.despacho) : filas;
+  // Un radicado una vez, con el despacho del número y el actual (si el proceso subió a un tribunal).
+  const porClave = new Map<string, Seguimiento>();
+  for (const f of filas) {
+    const k = `${f.userId}|${f.radicado}`;
+    const s = porClave.get(k) ?? { userId: f.userId, radicado: f.radicado, despachos: [despachoDe(f.radicado)] };
+    if (f.cod && !s.despachos.includes(f.cod)) s.despachos.push(f.cod);
+    porClave.set(k, s);
+  }
+  const segs = [...porClave.values()];
+  return filtro.despacho ? segs.filter((s) => s.despachos.includes(filtro.despacho!)) : segs;
 }
 
 /**
@@ -716,7 +732,7 @@ export async function revisarEstados(opts: { forzar?: boolean } = {}) {
   try {
     await olvidarCruzadosVencidos();
     const segs = await seguimientos();
-    const despachos = [...new Set(segs.map((s) => despachoDe(s.radicado)))];
+    const despachos = despachosDeTodos(segs);
     if (despachos.length === 0) return { despachos: 0 };
     // Revisión por prioridad (18 nov 2026):
     //  - Pedidos (radicados nuevos, "Actualizar"): primero, siempre.
@@ -764,7 +780,7 @@ export async function estadoEstadosNoche() {
   await asegurarTablas();
   const desde = inicioNoche();
   const segs = await seguimientos();
-  const despachos = [...new Set(segs.map((s) => despachoDe(s.radicado)))];
+  const despachos = despachosDeTodos(segs);
   const [d] = await prisma.$queryRawUnsafe<
     { revisados: bigint; pedidos: bigint; conError: bigint; ultima: Date | null; ultimoError: Date | null }[]
   >(
@@ -839,7 +855,7 @@ export async function estadoEstadosNoche() {
  */
 export async function pedirRevisionDeTodos(): Promise<number> {
   await asegurarTablas();
-  const despachos = [...new Set((await seguimientos()).map((s) => despachoDe(s.radicado)))];
+  const despachos = despachosDeTodos(await seguimientos());
   if (despachos.length === 0) return 0;
   await prisma.$executeRawUnsafe(
     `INSERT INTO "EstadoDespacho" (despacho, "pedidoAt") SELECT d, now() FROM unnest($1::text[]) AS d

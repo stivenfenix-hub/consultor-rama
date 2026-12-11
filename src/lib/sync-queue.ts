@@ -23,6 +23,7 @@ import {
   procesarReintentos,
 } from "./sync";
 import { sendPushToUser } from "./push";
+import { guardarDespachoActual } from "./despacho-actual";
 import { revisarRama } from "./monitor-rama";
 import { nocheHabil } from "./dias-habiles";
 import {
@@ -284,6 +285,7 @@ async function procesarGrupo(casos: CasoCola[], r: ResultadoLote, notificar = tr
         ...(detalle.despacho ? { despacho: detalle.despacho } : {}),
       },
     });
+    await guardarDespachoActual(ids, detalle.codDespachoCompleto);
     if (huboNovedad) {
       await sleep(jitter());
       const docs: RamaDocumento[] = await obtenerDocumentos(idProceso);
