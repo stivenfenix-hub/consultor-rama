@@ -159,16 +159,21 @@ export async function ultimosMensajesWa(
 }
 
 /**
- * ¿Hay que encolar para esta cuenta? Solo si alguna vez se vinculó (tiene
- * número): así, mientras no exista el servicio, no se acumulan mensajes.
+ * ¿Hay que encolar para esta cuenta? Solo si alguna vez se vinculó: así, mientras
+ * no exista el servicio, no se acumulan mensajes. Al desvincularse el número queda
+ * en NULL, pero los mensajes se guardan y salen al volver a escanear el QR
+ * (12 dic 2026: antes se descartaban y el resumen de ese día se perdía).
+ * Los de firma (enlace y código OTP, que vencen) sí exigen el número vinculado.
  */
-async function cuentaActiva(cuenta: CuentaWa) {
+async function cuentaActiva(cuenta: CuentaWa, tipo: string) {
   await asegurarTablasWa();
-  const [r] = await prisma.$queryRawUnsafe<{ ok: boolean }[]>(
-    `SELECT (numero IS NOT NULL) AS ok FROM "WaEstado" WHERE cuenta = $1`,
+  const [r] = await prisma.$queryRawUnsafe<{ conNumero: boolean; antes: boolean }[]>(
+    `SELECT (e.numero IS NOT NULL) AS "conNumero",
+            EXISTS (SELECT 1 FROM "WaMensaje" m WHERE m.cuenta = e.cuenta AND m.estado = 'enviado') AS antes
+     FROM "WaEstado" e WHERE e.cuenta = $1`,
     cuenta,
   );
-  return !!r?.ok;
+  return !!r && (r.conNumero || (r.antes && tipo !== "firma"));
 }
 
 /** Deja mensajes en la cola de su WhatsApp (sin repetir el mismo texto al mismo número el mismo día). */
@@ -176,7 +181,7 @@ export async function encolarWhatsapp(
   mensajes: { tipo: string; telefono: string; mensaje: string; userId?: string | null; adjuntoUrl?: string | null; adjuntoNombre?: string | null }[],
 ) {
   let n = 0;
-  const activas = new Map<CuentaWa, boolean>();
+  const activas = new Map<string, boolean>();
   // A las cuentas desactivadas no se les escribe (ni avisos ni campañas).
   const { idsDesactivados } = await import("./cuenta-desactivada");
   const fuera = await idsDesactivados(mensajes.map((m) => m.userId).filter((x): x is string => !!x));
@@ -185,8 +190,9 @@ export async function encolarWhatsapp(
     const telefono = m.telefono.replace(/\D/g, "");
     if (!telefono) continue;
     const cuenta = cuentaDeTipo(m.tipo);
-    if (!activas.has(cuenta)) activas.set(cuenta, await cuentaActiva(cuenta));
-    if (!activas.get(cuenta)) continue;
+    const clave = `${cuenta}|${m.tipo}`;
+    if (!activas.has(clave)) activas.set(clave, await cuentaActiva(cuenta, m.tipo));
+    if (!activas.get(clave)) continue;
     if (m.userId && TIPOS_DE_LA_CUENTA.has(m.tipo) && (await esCuentaVaciaDuplicada(m.userId).catch(() => false))) continue;
     n += await prisma.$executeRawUnsafe(
       `INSERT INTO "WaMensaje" (cuenta, "userId", tipo, telefono, mensaje, "adjuntoUrl", "adjuntoNombre")

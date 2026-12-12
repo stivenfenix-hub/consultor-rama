@@ -690,6 +690,10 @@ export async function tick(opts: { forzar?: boolean } = {}) {
       }
     }
 
+    // ¿Los WhatsApp siguen vinculados? Si uno se cae, avisa al root (y cuando vuelve).
+    info.whatsapp = await import("./whatsapp-avisos")
+      .then((x) => x.avisarCaidaWhatsapp())
+      .catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
     // ¿La Rama está respondiendo? Si falla seguido, avisa al root.
     info.rama = await revisarRama().catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
     // Procesos que otra cuenta ya tenía (posible cuenta para no pagar): aviso al root.
