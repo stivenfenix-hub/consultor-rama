@@ -141,6 +141,38 @@ export async function esperaFilaCarga(): Promise<number> {
   }
 }
 
+/** Radicados que el abogado ya tiene, y si vale la pena volver a consultarlos (más de 1 h sin revisar). */
+async function radicadosEnLista(userId: string, radicados: string[]) {
+  const casos = await prisma.case.findMany({
+    where: { userId, radicado: { in: radicados } },
+    select: { radicado: true, lastSyncedAt: true },
+  });
+  const m = new Map<string, { refrescar: boolean }>();
+  for (const c of casos) {
+    const viejo = !c.lastSyncedAt || Date.now() - c.lastSyncedAt.getTime() > 3600_000;
+    m.set(c.radicado, { refrescar: viejo || !!m.get(c.radicado)?.refrescar });
+  }
+  return m;
+}
+
+/**
+ * Refresca en segundo plano los que ya tenía (y agrega instancias nuevas del mismo
+ * radicado), en la fila única de la Rama. Si falla no se avisa nada: ya están en
+ * su lista y la cola nocturna los sigue revisando.
+ */
+async function refrescarEnLista(userId: string, radicados: string[]) {
+  for (const rad of radicados) {
+    await esperarTurnoCarga();
+    try {
+      await agregarProcesoPorRadicado(userId, rad);
+    } catch (err) {
+      if (err instanceof RamaError && err.isRateLimit) return;
+      console.error("[agregar] refrescar", rad, err instanceof Error ? err.message : err);
+    }
+    await correrTurnoRama(10);
+  }
+}
+
 /** Agrega varios radicados y cuenta qué pasó con cada uno. */
 export async function agregarRadicados(
   userId: string,
@@ -159,8 +191,19 @@ export async function agregarRadicados(
     enFondo: 0,
   };
   const limite = Date.now() + presupuestoMs;
+  const propios = await radicadosEnLista(userId, radicados);
+  const porRefrescar: string[] = [];
   for (let i = 0; i < radicados.length; i++) {
     const rad = radicados[i];
+    // Ya está en su lista: se le dice de una, sin esperar a la Rama (11 dic 2026:
+    // si la Rama no respondía, quedaba "terminando de cargar" un proceso que ya tenía).
+    const propio = propios.get(rad);
+    if (propio) {
+      r.yaEstaban++;
+      if (propio.refrescar) porRefrescar.push(rad);
+      await alAvanzar?.(i + 1);
+      continue;
+    }
     if (Date.now() > limite) {
       // Sin tiempo: el resto se agrega en segundo plano.
       const resto = radicados.slice(i);
@@ -194,6 +237,7 @@ export async function agregarRadicados(
     if (presupuestoMs === Infinity) await correrTurnoRama(10);
     await alAvanzar?.(i + 1);
   }
+  if (porRefrescar.length) enFondo(() => refrescarEnLista(userId, porRefrescar));
   // Lo que la Rama no respondió se reintenta solo (ver procesarReintentos).
   await programarReintentos(userId, [...r.fallidos, ...r.sinIntentar]).catch((e) =>
     console.error("[agregar] reintentos", e),

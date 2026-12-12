@@ -237,6 +237,16 @@ export function cargaRama() {
 }
 
 /**
+ * Cuando a la Rama le falla su propia base de datos responde 404 (el mismo código
+ * de "no existe") con el error de SQL Server en el mensaje: "A connection was
+ * successfully established with the server, but then an error occurred during the
+ * pre-login handshake…". Es una caída pasajera, no que el proceso no exista
+ * (11 dic 2026: un radicado real podía quedar como "no está en la Rama").
+ */
+const FALLA_INTERNA_RAMA =
+  /pre-login|SSL Provider|TCP Provider|SQL Server|network-related|timeout|timed out|connection|transport-level|deadlock/i;
+
+/**
  * GET con timeout + reintentos con backoff exponencial.
  * 429 (o 403 del firewall, que no responde JSON) es bloqueo por exceso de
  * consultas: no se reintenta y se marca isRateLimit para frenar la cola.
@@ -286,16 +296,19 @@ async function ramaGet<T>(
           (body as { Message?: string } | null)?.Message ??
           `HTTP ${res.status}`;
         const rateLimit = res.status === 429 || (res.status === 403 && body === null);
+        // Un 400/404 con error interno de la Rama es una caída: cuenta como 503.
+        const status =
+          (res.status === 400 || res.status === 404) && FALLA_INTERNA_RAMA.test(msg) ? 503 : res.status;
         // 400 (criterios), 404 (no encontrado) y bloqueos no se reintentan.
-        const noReintentar = res.status === 400 || res.status === 404 || rateLimit;
+        const noReintentar = status === 400 || status === 404 || rateLimit;
         if (rateLimit) {
           frenoHasta = Date.now() + FRENO_MS;
           await frenarGlobal();
         }
         if (noReintentar || attempt === maxRetries) {
-          throw new RamaError(msg, res.status, rateLimit);
+          throw new RamaError(msg, status, rateLimit);
         }
-        lastErr = new RamaError(msg, res.status);
+        lastErr = new RamaError(msg, status);
       } else {
         return body as T;
       }
