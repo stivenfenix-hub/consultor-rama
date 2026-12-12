@@ -190,6 +190,32 @@ export async function registrarAvisoWhatsapp(userId: string, tipo: TipoAviso, me
 }
 
 /**
+ * Estados electrónicos encontrados de día (12 dic 2026): si el reporte de las 7 ya
+ * salió, el WhatsApp va de una a la cola, como el correo y la push, y no espera a
+ * mañana. Devuelve false si no se encoló (aún no sale el de las 7, o el abogado no
+ * activó las actuaciones por WhatsApp): entonces queda para el próximo reporte.
+ */
+export async function avisarEstadosPorWhatsappYa(userId: string, texto: string): Promise<boolean> {
+  try {
+    await asegurarTabla();
+    const [s] = await prisma.$queryRawUnsafe<{ f: string | null }[]>(
+      `SELECT "reporteWaFecha" AS f FROM "SiteSetting" WHERE id = 'site'`,
+    );
+    if (s?.f !== hoyBogota()) return false;
+    const { conWaActuaciones } = await import("./whatsapp");
+    if (!(await conWaActuaciones([userId])).has(userId)) return false;
+    const [u] = await prisma.$queryRawUnsafe<
+      { firstName: string | null; name: string | null; whatsapp: string | null }[]
+    >(`SELECT "firstName", name, whatsapp FROM "User" WHERE id = $1`, userId);
+    if (!u) return false;
+    return (await encolarAvisos(agruparPorAbogado([{ userId, tipo: "actuaciones", mensaje: texto, ...u }]))) > 0;
+  } catch (e) {
+    console.error("[reporte-wa] estados de día", e);
+    return false;
+  }
+}
+
+/**
  * Una fila por aviso ("Nombre - aviso"): cada uno se envía como mensaje aparte.
  * Las filas de un mismo abogado quedan juntas (actuaciones primero).
  */

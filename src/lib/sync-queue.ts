@@ -29,6 +29,7 @@ import { nocheHabil } from "./dias-habiles";
 import {
   avisarReporteSinProcesos,
   enviarSegundoSinProcesos,
+  avisarEstadosPorWhatsappYa,
   enviarReporteWhatsapp,
   registrarAvisoWhatsapp,
   textoActuaciones,
@@ -585,7 +586,12 @@ export async function enviarResumenesPendientes(presupuestoMs = 200_000) {
         }
         const casos = [...porCaso.values()];
         await enviarResumen(c.email, c.name, casos, estados, sic);
-        await registrarAvisoWhatsapp(userId, "actuaciones", textoActuaciones(casos, estados, sic));
+        // WhatsApp: los estados encontrados de día salen de una; lo demás, en el reporte de las 7.
+        const yaPorWa =
+          estados.length > 0 && (await avisarEstadosPorWhatsappYa(userId, textoActuaciones([], estados)));
+        if (!yaPorWa || casos.length > 0 || sic.length > 0) {
+          await registrarAvisoWhatsapp(userId, "actuaciones", textoActuaciones(casos, yaPorWa ? [] : estados, sic));
+        }
         const partes = [
           sinVer.length ? `${sinVer.length} actuación(es) nueva(s) en ${casos.length} de tus procesos` : "",
           estados.length ? `${estados.length} estado(s) electrónico(s) con tus radicados` : "",
