@@ -75,9 +75,17 @@ export function BotonConfirmar({
           disabled={pending}
           onClick={() =>
             start(async () => {
-              const r = await accion();
-              setAbierto(false);
-              if (r && r.error) setError(r.error);
+              // Si falla la conexión o el servidor, se dice (antes el botón se quedaba sin hacer nada).
+              try {
+                const r = await accion();
+                setAbierto(false);
+                if (r && r.error) setError(r.error);
+              } catch (e) {
+                // redirect() y notFound() de Next viajan como error: se dejan pasar.
+                if (typeof (e as { digest?: unknown })?.digest === "string" && (e as { digest: string }).digest.startsWith("NEXT_")) throw e;
+                setAbierto(false);
+                setError("No se pudo hacer. Revisa la conexión y vuelve a intentarlo.");
+              }
             })
           }
         >
