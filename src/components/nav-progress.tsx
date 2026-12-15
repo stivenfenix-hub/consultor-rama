@@ -24,6 +24,7 @@ function Barra() {
   const pathname = usePathname();
   const busqueda = useSearchParams().toString();
   const [activo, setActivo] = useState(false);
+  const [, setLatido] = useState(0);
 
   useEffect(() => setActivo(false), [pathname, busqueda]);
 
@@ -46,7 +47,15 @@ function Barra() {
   useEffect(() => {
     if (!activo) return;
     const t = setTimeout(() => setActivo(false), 15_000);
-    return () => clearTimeout(t);
+    // Latido mientras carga (15 dic 2026): la respuesta del servidor llegaba en
+    // menos de 1 s, pero React no pintaba la página nueva hasta la siguiente
+    // actualización de pantalla (medido: 15 s, cuando se apagaba la barra; antes
+    // de la barra, hasta el próximo clic). Un render cada 300 ms la deja salir.
+    const latido = setInterval(() => setLatido((n) => n + 1), 300);
+    return () => {
+      clearTimeout(t);
+      clearInterval(latido);
+    };
   }, [activo]);
 
   return activo ? <div className="carga-pagina" aria-hidden /> : null;
