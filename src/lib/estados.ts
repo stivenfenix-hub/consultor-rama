@@ -502,7 +502,31 @@ function decodificar(s: string) {
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
 }
 
-type Archivo = { nombre: string; url: string; texto: string; imagen?: boolean };
+/** omitido: auto que no se descargó (su nombre no trae ningún radicado vigilado); solo nombre y enlace. */
+type Archivo = { nombre: string; url: string; texto: string; imagen?: boolean; omitido?: boolean };
+
+/**
+ * Descarga inteligente (15 dic 2026, tras el 403 del 15 dic por volumen): de cada
+ * estado se bajan la página, el primer archivo, lo que parezca el listado (estado,
+ * planilla, providencias…) y los autos cuyo NOMBRE trae un radicado vigilado del
+ * juzgado. Medido sobre 14 días: 18 % de los PDF (10.818 de 60.432) y 152 de 154
+ * hallazgos (los 2 restantes eran menciones dentro del auto de otro proceso).
+ */
+const PARECE_LISTADO = /estado|listado|lista|planilla|fijaci|traslado|notificaci|ver|providencia|edicto|aviso/i;
+
+/**
+ * ¿El nombre del archivo trae el radicado? Además de lo que acepta buscarRadicado,
+ * las formas compactas de los nombres: "202601859" (año y consecutivo pegados) y
+ * "26-269" / "N° 26-00269" (año corto).
+ */
+export function radicadoEnNombre(nombre: string, radicado: string): boolean {
+  if (buscarRadicado(nombre, radicado) >= 0) return true;
+  const anio = radicado.slice(12, 16);
+  const c5 = radicado.slice(16, 21);
+  const consecutivo = String(Number(c5));
+  if (new RegExp(`(?<!\\d)${anio}[\\s._-]?${c5}(?!\\d)`).test(nombre)) return true;
+  return consecutivo.length >= 2 && new RegExp(`(?<!\\d)${anio.slice(2)}\\s*[-–_]\\s*0{0,4}${consecutivo}(?!\\d)`).test(nombre);
+}
 /** Un documento de un hallazgo (la planilla del estado, un auto, o la página). */
 export type DocEstado = { nombre: string; url: string };
 
@@ -535,7 +559,7 @@ async function marcarAvance(despacho: string, pdf?: { i: number; total: number; 
 /** Abre una publicación y lee el texto de sus archivos (y de la página misma). */
 async function leerPublicacion(
   id: string,
-  ctx?: { despacho: string; fecha: string | null },
+  ctx?: { despacho: string; fecha: string | null; radicados?: string[] },
 ): Promise<Archivo[]> {
   const rotulo = ctx ? `juzgado ${ctx.despacho}, estado del ${ctx.fecha ?? "?"}` : id;
   const p = new URLSearchParams({
@@ -571,13 +595,26 @@ async function leerPublicacion(
   // Avance en el log (19 nov 2026): un estado grande puede tardar 20+ min y, sin
   // esto, el log del VPS no dice nada hasta que termina la corrida.
   const inicioLectura = Date.now();
-  const grande = enlaces.length >= 10;
-  if (grande) console.log(`[estados] ${rotulo}: leyendo ${enlaces.length} PDFs`);
+  // Qué se descarga (ver PARECE_LISTADO). Sin la lista de radicados (ctx sin
+  // radicados), todo, como antes.
+  const nombreDe = (m: RegExpMatchArray) => decodificar(m[2].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim() || "Documento";
+  const radicados = ctx?.radicados;
+  const bajar = (i: number, nombre: string) =>
+    !radicados || i === 0 || PARECE_LISTADO.test(nombre) || radicados.some((r) => radicadoEnNombre(nombre, r));
+  const aBajar = enlaces.filter(({ m }, i) => bajar(i, nombreDe(m))).length;
+  const grande = aBajar >= 10;
+  if (grande) console.log(`[estados] ${rotulo}: leyendo ${aBajar} de ${enlaces.length} PDFs`);
+  let n = 0;
   for (const [i, { ruta, m }] of enlaces.entries()) {
-    if (grande && i > 0 && i % 25 === 0) console.log(`[estados] ${rotulo}: ${i} de ${enlaces.length} PDFs`);
-    if (ctx) await marcarAvance(ctx.despacho, { i: i + 1, total: enlaces.length, fecha: ctx.fecha });
-    const nombre = decodificar(m[2].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim() || "Documento";
+    const nombre = nombreDe(m);
     const url = BASE + ruta;
+    if (!bajar(i, nombre)) {
+      archivos.push({ nombre, url, texto: "", omitido: true });
+      continue;
+    }
+    n++;
+    if (grande && n > 1 && n % 25 === 1) console.log(`[estados] ${rotulo}: ${n - 1} de ${aBajar} PDFs`);
+    if (ctx) await marcarAvance(ctx.despacho, { i: n, total: aBajar, fecha: ctx.fecha });
     try {
       const buf = new Uint8Array(await (await traer(url, 60_000)).arrayBuffer());
       const texto = await textoPdf(buf);
@@ -592,7 +629,7 @@ async function leerPublicacion(
   }
   if (grande)
     console.log(
-      `[estados] ${rotulo}: ${enlaces.length} PDFs leídos en ${Math.round((Date.now() - inicioLectura) / 60_000)} min`,
+      `[estados] ${rotulo}: ${aBajar} PDFs leídos en ${Math.round((Date.now() - inicioLectura) / 60_000)} min`,
     );
   return archivos;
 }
@@ -907,9 +944,11 @@ async function revisarDespacho(despacho: string) {
     : estados.slice(0, 1).filter((e) => !yaLeidos.has(e.id));
   let nuevas = 0;
   const leidas: Pub[] = [];
+  // Radicados vigilados de este juzgado: deciden qué autos se descargan.
+  const radicados = porLeer.length ? [...new Set((await seguimientos({ despacho })).map((s) => s.radicado))] : [];
   for (const it of porLeer) {
     try {
-      const archivos = await leerPublicacion(it.id, { despacho, fecha: it.fecha ?? null });
+      const archivos = await leerPublicacion(it.id, { despacho, fecha: it.fecha ?? null, radicados });
       leidas.push({ id: it.id, titulo: it.titulo, fecha: it.fecha ? new Date(it.fecha) : null, archivos });
       await prisma.$executeRawUnsafe(
         `INSERT INTO "EstadoPublicacion" (id, despacho, titulo, fecha, archivos) VALUES ($1, $2, $3, $4::date, $5::jsonb)
@@ -1006,7 +1045,7 @@ async function cruzarDespacho(despacho: string, opts: { nuevas?: Pub[] } = {}) {
       let ext: string | null = null;
       for (const a of pub.archivos.slice(1)) {
         const i = buscarRadicado(a.texto, s.radicado);
-        if (i < 0 && buscarRadicado(a.nombre, s.radicado) < 0) continue;
+        if (i < 0 && !radicadoEnNombre(a.nombre, s.radicado)) continue;
         docs.push({ nombre: a.nombre, url: a.url });
         if (ext === null && i >= 0) ext = extracto(a.texto, i);
       }
