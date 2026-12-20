@@ -371,7 +371,7 @@ export async function filasSinProcesosDelDia(fecha: string) {
   return filas;
 }
 
-/** 7:20 a.m.: envía por WhatsApp a los registrados ayer sin radicados y avisa al root (push + campana). */
+/** 7:20 a.m.: envía por WhatsApp a los registrados ayer sin radicados (sin aviso al root). */
 export async function avisarReporteSinProcesos() {
   await ensureColumn("SiteSetting", "reporteSinProcesosFecha", "TEXT");
   const hoy = hoyBogota();
@@ -392,20 +392,8 @@ export async function avisarReporteSinProcesos() {
     console.error("[reporte-sin-procesos] encolar WhatsApp", e);
     return 0;
   });
-  const admins = await prisma.user.findMany({ where: { role: "admin" }, select: { id: true } });
-  const { sendPushToUsers } = await import("./push");
-  await sendPushToUsers(
-    admins.map((a) => a.id),
-    {
-      title: "📋 Registrados ayer sin procesos",
-      body:
-        filas.length > 0
-          ? `${filas.length} usuario(s) se registraron ayer y no ingresaron radicados; ${encolados} mensaje(s) enviados a la cola de WhatsApp. Toca para verlos.`
-          : "Todos los que se registraron ayer ya ingresaron radicados (o no hubo registros).",
-      url: "/dashboard/admin/usuarios/sin-radicados",
-      tag: "reporte-sin-procesos",
-    },
-  );
+  // 19 dic 2026: el root ya no recibe el aviso "Registrados ayer sin procesos" (lo pidió);
+  // la lista sigue en Usuarios → Sin radicados y los WhatsApp salen igual.
   return { fecha: ayer, usuarios: filas.length, encoladosWhatsapp: encolados };
 }
 

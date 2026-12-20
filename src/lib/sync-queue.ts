@@ -639,7 +639,7 @@ export async function tick(opts: { forzar?: boolean } = {}) {
     if (m >= RESUMEN_DESDE && m < RESUMEN_HASTA) {
       info.resumenesEnviados = await enviarResumenesPendientes();
     }
-    // Registrados ayer que no han cargado procesos: aviso al root para descargar el Excel.
+    // Registrados ayer que no han cargado procesos: WhatsApp a cada uno (sin aviso al root desde el 19 dic 2026).
     if (m >= REPORTE_SIN_PROCESOS && m < RESUMEN_HASTA) {
       info.reporteSinProcesos = await avisarReporteSinProcesos().catch((e) => ({
         error: e instanceof Error ? e.message : String(e),
