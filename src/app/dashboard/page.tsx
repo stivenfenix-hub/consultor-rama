@@ -114,7 +114,7 @@ export default async function DashboardPage({
         </div>
       )}
       <div className="page-head wrap">
-        <h1>Dashboard</h1>
+        <h1>Tablero</h1>
         <div className="row" style={{ gap: 10, alignItems: "flex-start" }}>
           {/* Sin procesos todavía: el botón late para invitar a agregar el primero. */}
           <Link

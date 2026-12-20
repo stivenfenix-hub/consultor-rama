@@ -15,7 +15,7 @@ import { LOGOS } from "@/lib/marca";
 type NavItem = { href: string; label: string; icon: IconName; pronto?: boolean; nuevo?: boolean; beta?: boolean; contador?: number };
 
 const NAV: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
+  { href: "/dashboard", label: "Tablero", icon: "dashboard" },
   { href: "/dashboard/procesos", label: "Procesos", icon: "scale" },
   { href: "/dashboard/sic", label: "Procesos en la SIC", icon: "file", beta: true },
   // Firma electrónica va antes que Notificaciones certificadas (ya funciona; la otra es "próximamente").
