@@ -3,20 +3,26 @@ import { prisma } from "./db";
 import { ensureColumn } from "./runtime-columns";
 
 /**
- * Recordatorio diario de pago (8 dic 2026, pedido del dueño): a quien se le
- * venció el acceso (prueba o plan pagado), tiene MÁS DE 5 procesos y no ha
- * pagado, un WhatsApp (línea comercial) y un correo TODOS LOS DÍAS hasta que
- * pague, pida no recibir más mensajes o el root desactive la cuenta.
+ * Recordatorio de pago (8 dic 2026, pedido del dueño): a quien se le venció el
+ * acceso (prueba o plan pagado), tiene MÁS DE 5 procesos y no ha pagado, hasta
+ * que pague, pida no recibir más mensajes o el root desactive la cuenta:
+ *  - WhatsApp (línea comercial): cada 3 días y solo los primeros 15 días después
+ *    de vencer (21 dic 2026, para no molestar tanto): máximo 5 mensajes.
+ *  - Correo: todos los días.
  *
  * - Empieza el día siguiente al vencimiento (ese día ya le llega "vencidoConProcesos").
  * - Una vez al día, desde las 9 a.m. (Bogotá); también fines de semana y festivos.
- * - El texto rota entre 3 versiones para que no sea el mismo mensaje cada día.
+ * - El texto rota entre 3 versiones: el correo por día; el WhatsApp por mensaje
+ *   (por día, cada 3 días saldría siempre la misma).
  * - No a admins, socios, cuentas desactivadas ni a quien pidió no recibir mensajes.
  */
 
 export const CAMPANA_RECORDATORIO_PAGO = "recordatorioPago";
 /** Más de 5 procesos (Rama + solo estados + SIC). */
 const MIN_PROCESOS = 6;
+/** WhatsApp: cada cuántos días y hasta cuántos días después de vencer. */
+const WA_CADA_DIAS = 3;
+const WA_HASTA_DIAS = 15;
 /** Igual que subscription.ts: la prueba de los usuarios antiguos cuenta desde el lanzamiento. */
 const LANZAMIENTO = "2026-10-22 05:00:00+00";
 const ENLACE = "https://app.estradox.com/dashboard/suscripcion";
@@ -100,6 +106,10 @@ export type CandidatoRecordatorio = {
   procesos: number;
   /** Ya pagó alguna vez (la vacancia solo se ofrece a quien nunca ha pagado). */
   pagoAntes: boolean;
+  /** Días (Bogotá) desde que venció. */
+  dias: number;
+  /** Hoy le toca WhatsApp (WA_CADA_DIAS / WA_HASTA_DIAS). El correo sale siempre. */
+  tocaWa: boolean;
 };
 
 /** Quiénes lo reciben hoy (también para contarlos en seco). */
@@ -120,7 +130,12 @@ export async function candidatosRecordatorioPago(): Promise<CandidatoRecordatori
               ) AS hasta
        FROM "User" u
      )
-     SELECT id, email, "emailVerified", "firstName", name, "whatsapp", hasta, EXISTS (SELECT 1 FROM "BoldPayment" b WHERE b."userId" = s.id AND b.status = 'PAID' AND b.tipo = 'plan') AS "pagoAntes" FROM s
+     SELECT id, email, "emailVerified", "firstName", name, "whatsapp", hasta, EXISTS (SELECT 1 FROM "BoldPayment" b WHERE b."userId" = s.id AND b.status = 'PAID' AND b.tipo = 'plan') AS "pagoAntes",
+            (now() AT TIME ZONE 'America/Bogota')::date - (hasta AT TIME ZONE 'America/Bogota')::date AS dias,
+            ((now() AT TIME ZONE 'America/Bogota')::date - (hasta AT TIME ZONE 'America/Bogota')::date BETWEEN $4::int AND $5::int
+             AND NOT EXISTS (SELECT 1 FROM "WaMensaje" m WHERE m."userId" = s.id AND m.tipo = $3
+                               AND (m."createdAt" AT TIME ZONE 'America/Bogota')::date > (now() AT TIME ZONE 'America/Bogota')::date - $4::int)) AS "tocaWa"
+     FROM s
      WHERE role <> 'admin' AND NOT es_socio AND NOT "marketingOptOut" AND "desactivadoAt" IS NULL
        AND (coalesce("whatsapp", '') <> '' OR "emailVerified" IS NOT NULL)
        -- Venció antes de hoy (Bogotá): el mismo día ya le llega "vencidoConProcesos".
@@ -133,6 +148,8 @@ export async function candidatosRecordatorioPago(): Promise<CandidatoRecordatori
     LANZAMIENTO,
     diasPrueba,
     CAMPANA_RECORDATORIO_PAGO,
+    WA_CADA_DIAS,
+    WA_HASTA_DIAS,
   );
   if (filas.length === 0) return [];
   const { conteoProcesosPorUsuario } = await import("./estados");
@@ -176,7 +193,7 @@ export async function enviarRecordatorioPago() {
   const plan = await getPlan();
   const precio = `$${plan.precio.toLocaleString("es-CO")}`;
   const enlaceWa = await enlaceWhatsappComercial();
-  // Versión del día: rota para que no le llegue el mismo texto dos días seguidos.
+  // Versión del correo del día: rota para que no le llegue el mismo texto dos días seguidos.
   const dia = Math.floor(Date.parse(`${hoy}T12:00:00Z`) / 86_400_000);
   const v = ((dia % WA.length) + WA.length) % WA.length;
   let whatsapp = 0;
@@ -185,9 +202,10 @@ export async function enviarRecordatorioPago() {
   const conVacancia = (u: CandidatoRecordatorio) => vacanciaVigente() && !u.pagoAntes;
   for (const u of elegidos) {
     const telefono = (u.whatsapp ?? "").replace(/\D/g, "");
-    if (telefono) {
+    if (telefono && u.tocaWa) {
+      const vWa = Math.floor(u.dias / WA_CADA_DIAS) % WA.length;
       whatsapp += await encolarWhatsapp([
-        { tipo: CAMPANA_RECORDATORIO_PAGO, userId: u.id, telefono, mensaje: poner(WA[v], u, precio, conVacancia(u) ? VACANCIA_WA : "") },
+        { tipo: CAMPANA_RECORDATORIO_PAGO, userId: u.id, telefono, mensaje: poner(WA[vWa], u, precio, conVacancia(u) ? VACANCIA_WA : "") },
       ]);
     }
     if (u.emailVerified) {
