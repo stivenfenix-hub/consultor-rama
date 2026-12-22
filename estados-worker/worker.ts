@@ -14,7 +14,12 @@
 import { revisarEstados, soltarLockAlApagar } from "../src/lib/estados";
 
 const ESPERA_SIN_TRABAJO_MS = 60_000; // nada pendiente: vuelve a mirar en 1 minuto
-const ESPERA_CON_TRABAJO_MS = 5_000; // hubo juzgados: sigue casi enseguida
+// Hubo juzgados: la siguiente tanda espera lo mismo que entre un juzgado y otro
+// (ESTADOS_PAUSA_MIN/MAX_MS). 21 dic 2026: antes eran 5 s fijos y, con la descarga
+// inteligente, los juzgados salían en ráfagas que hacían que el portal bloqueara.
+const PAUSA_MIN_MS = Number(process.env.ESTADOS_PAUSA_MIN_MS) || 15_000;
+const PAUSA_MAX_MS = Math.max(PAUSA_MIN_MS, Number(process.env.ESTADOS_PAUSA_MAX_MS) || 25_000);
+const esperaConTrabajo = () => PAUSA_MIN_MS + Math.random() * (PAUSA_MAX_MS - PAUSA_MIN_MS);
 
 let parar = false;
 // Al apagar (pm2 restart) se suelta el candado de la corrida en curso; si no, el
@@ -47,7 +52,7 @@ while (!parar) {
   } catch (e) {
     log("error", e instanceof Error ? e.message : String(e));
   }
-  await new Promise((r) => setTimeout(r, hubo ? ESPERA_CON_TRABAJO_MS : ESPERA_SIN_TRABAJO_MS));
+  await new Promise((r) => setTimeout(r, hubo ? esperaConTrabajo() : ESPERA_SIN_TRABAJO_MS));
 }
 log("Servicio detenido");
 process.exit(0);
