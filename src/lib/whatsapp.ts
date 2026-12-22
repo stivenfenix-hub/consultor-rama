@@ -18,11 +18,11 @@ export function cuentaDeTipo(tipo: string): CuentaWa {
   // "firma" (enlace para firmar y código OTP) también va por el comercial.
   // "campana": campañas del root (Panel admin → Campañas).
   // "porVencer"/"vencido": recordatorio comercial de pago con el enlace de suscripción.
-  return tipo === "sinProcesos" || tipo === "sinProcesos2" || tipo === "aprovechar" || tipo === "bienvenida" || tipo === "promo" || tipo === "firma" || tipo === "campana" || tipo === "campanaSic" || tipo === "porVencer" || tipo === "vencido" || tipo === "firmaRegalo" || tipo === "vencidoSinProcesos" || tipo === "vencidoConProcesos" || tipo === "recordatorioPago" ? "comercial" : "avisos";
+  return tipo === "sinProcesos" || tipo === "sinProcesos2" || tipo === "aprovechar" || tipo === "bienvenida" || tipo === "promo" || tipo === "firma" || tipo === "campana" || tipo === "campanaSic" || tipo === "porVencer" || tipo === "vencido" || tipo === "firmaRegalo" || tipo === "vencidoSinProcesos" || tipo === "vencidoSinProcesos2" || tipo === "vencidoConProcesos" || tipo === "recordatorioPago" ? "comercial" : "avisos";
 }
 
 /** Mensajes que solo tienen sentido para la cuenta en sí (sin procesos, pago, bienvenida). */
-const TIPOS_DE_LA_CUENTA = new Set(["sinProcesos", "sinProcesos2", "vencidoSinProcesos", "porVencer", "vencido", "aprovechar", "bienvenida"]);
+const TIPOS_DE_LA_CUENTA = new Set(["sinProcesos", "sinProcesos2", "vencidoSinProcesos", "vencidoSinProcesos2", "porVencer", "vencido", "aprovechar", "bienvenida"]);
 
 /**
  * ¿Es una cuenta vacía (0 procesos) cuyo celular también es de OTRA cuenta que sí

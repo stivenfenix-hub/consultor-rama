@@ -803,7 +803,7 @@ export async function extenderAcceso(userId: string, cantidad: { dias?: number; 
 
 /** WhatsApp, correos y avisos de cobro pendientes de un usuario que acaba de pagar. */
 async function cancelarCobrosPendientes(userId: string) {
-  const tipos = ["porVencer", "vencido", "vencidoConProcesos", "vencidoSinProcesos", "recordatorioPago"];
+  const tipos = ["porVencer", "vencido", "vencidoConProcesos", "vencidoSinProcesos", "vencidoSinProcesos2", "recordatorioPago"];
   await prisma
     .$executeRawUnsafe(
       `UPDATE "WaMensaje" SET estado = 'cancelado', error = 'ya pagó'

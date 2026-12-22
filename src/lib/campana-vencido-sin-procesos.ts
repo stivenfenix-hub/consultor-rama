@@ -24,10 +24,19 @@ import { ensureColumn } from "./runtime-columns";
  * el cierre de la prueba, reemplaza el aviso de pago "venció" que iba en el
  * resumen de las 7:00 (así no le llegan dos mensajes de Manuela). No a admins,
  * socios ni a quien pidió no recibir mensajes.
+ *
+ * 21 dic 2026 (pedido del dueño el 10 dic): a quien venció SIN procesos le llegan
+ * 2 mensajes en total, nunca de cobro. El segundo ("vencidoSinProcesos2") sale
+ * 4 días después del primero si sigue vencido y sin procesos: le recuerda la
+ * oferta de 15 días más y que le cargamos los radicados. Es el último.
  */
 
 export const CAMPANA_VENCIDO_SIN_PROCESOS = "vencidoSinProcesos";
 export const CAMPANA_VENCIDO_CON_PROCESOS = "vencidoConProcesos";
+export const CAMPANA_VENCIDO_SIN_PROCESOS_2 = "vencidoSinProcesos2";
+/** El segundo sale cuando el primero tiene entre 4 y 10 días (no se le escribe a quien recibió el primero hace semanas). */
+const SEGUNDO_DESDE_DIAS = 4;
+const SEGUNDO_HASTA_DIAS = 10;
 const DESDE_DIAS = 0;
 const HASTA_DIAS = 10;
 const MAX_DIA = 20;
@@ -41,6 +50,27 @@ Vi que su prueba terminó sin que alcanzara a cargar ningún proceso, y quería 
 Si quiere probarlo con calma, le puedo activar 15 días más sin costo. Respóndame y se los activo; si me manda un radicado, el Excel o una foto del listado, yo se los cargo.
 
 Y si prefiere no recibir más mensajes, con toda confianza me avisa 🙏`;
+
+export const TEXTO_WA_VENCIDO_SIN_PROCESOS_2 = `Hola, {nombre}. Le escribe de nuevo Manuela, de Estradox.
+
+Hace unos días le conté que su prueba terminó sin que alcanzara a cargar sus procesos. Sé que el día a día no da tregua, así que la oferta sigue en pie: le activo 15 días más sin costo para que vea cómo le avisamos de sus estados y actuaciones cada mañana.
+
+Solo respóndame este mensaje con un radicado (23 dígitos), su Excel o una foto del listado, y yo misma se los cargo.
+
+Y si prefiere no recibir más mensajes, con toda confianza me avisa 🙏`;
+
+const ASUNTO_CORREO_2 = "Sigue en pie: 15 días más para probar Estradox";
+const TEXTO_CORREO_2 = `Hola, {nombre}:
+
+Le escribe de nuevo Manuela, de Estradox. Hace unos días le conté que su prueba terminó sin que alcanzara a cargar sus procesos.
+
+Sé que el día a día no da tregua, así que la oferta sigue en pie: le activo **15 días más sin costo** para que vea cómo le avisamos cada mañana de los estados y actuaciones nuevas de sus procesos.
+
+Escríbame por WhatsApp con un radicado (23 dígitos), su Excel o una foto de su listado, y yo misma se los cargo.
+
+{boton:💬 Escribirle a Manuela por WhatsApp|{whatsapp}}
+
+Manuela, de Estradox`;
 
 const ASUNTO_CORREO = "¿Qué pasó con su prueba de Estradox?";
 const TEXTO_CORREO = `Hola, {nombre}:
@@ -152,6 +182,57 @@ export async function candidatosVencidoSinProcesos(): Promise<Candidato[]> {
     CAMPANA_VENCIDO_SIN_PROCESOS,
   );
   // Los vigilados solo en estados sí tienen procesos.
+  const { conteoProcesosPorUsuario } = await import("./estados");
+  const conteo = await conteoProcesosPorUsuario(filas.map((f) => f.id));
+  return filas.filter((f) => !conteo.get(f.id)).slice(0, MAX_DIA);
+}
+
+/**
+ * Segundo y último mensaje a quien venció sin procesos: el primero salió hace
+ * 4 a 10 días y sigue vencido (si se le extendió, ya no cuenta) y sin procesos.
+ */
+export async function candidatosVencidoSinProcesos2(): Promise<Candidato[]> {
+  const { asegurarTablasWa } = await import("./whatsapp");
+  const { asegurarCola } = await import("./campanas");
+  await Promise.all([asegurarTablasWa(), asegurarCola()]);
+  await ensureColumn("User", "marketingOptOut", "BOOLEAN NOT NULL DEFAULT false");
+  await ensureColumn("User", "desactivadoAt", "TIMESTAMPTZ");
+  const { ensureMobileNoticeTable } = await import("./push");
+  await ensureMobileNoticeTable();
+  const { getPlan } = await import("./subscription");
+  const { diasPrueba } = await getPlan();
+  const filas = await prisma.$queryRawUnsafe<Candidato[]>(
+    `WITH s AS (
+       SELECT u.*, coalesce(u.socio, false) AS es_socio,
+              greatest(
+                coalesce(u."trialEndsAt", greatest(u."createdAt", $1::timestamptz) + make_interval(days => $2::int)),
+                coalesce(u."paidUntil", 'epoch'::timestamptz)
+              ) AS hasta,
+              greatest(
+                (SELECT max(m."createdAt") FROM "WaMensaje" m WHERE m."userId" = u.id AND m.tipo = $3 AND m.estado <> 'cancelado'),
+                (SELECT max(c."createdAt") FROM "CorreoCola" c WHERE c."userId" = u.id AND c.campana = $3 AND c.estado <> 'cancelado'),
+                (SELECT max(n."createdAt") FROM "MobileNotice" n WHERE n."userId" = u.id AND n.tag = $3)
+              ) AS primero
+       FROM "User" u
+     )
+     SELECT id, email, "emailVerified", "firstName", name, "whatsapp" FROM s
+     WHERE role <> 'admin' AND NOT es_socio AND NOT "marketingOptOut" AND "desactivadoAt" IS NULL
+       AND (coalesce("whatsapp", '') <> '' OR "emailVerified" IS NOT NULL)
+       AND hasta <= now()
+       AND primero <= now() - make_interval(days => $5::int)
+       AND primero >= now() - make_interval(days => $6::int)
+       AND NOT EXISTS (SELECT 1 FROM "Case" c WHERE c."userId" = s.id)
+       AND NOT EXISTS (SELECT 1 FROM "WaMensaje" m WHERE m."userId" = s.id AND m.tipo = $4)
+       AND NOT EXISTS (SELECT 1 FROM "CorreoCola" c WHERE c."userId" = s.id AND c.campana = $4)
+       AND NOT EXISTS (SELECT 1 FROM "MobileNotice" n WHERE n."userId" = s.id AND n.tag = $4)
+     ORDER BY primero`,
+    LANZAMIENTO,
+    diasPrueba,
+    CAMPANA_VENCIDO_SIN_PROCESOS,
+    CAMPANA_VENCIDO_SIN_PROCESOS_2,
+    SEGUNDO_DESDE_DIAS,
+    SEGUNDO_HASTA_DIAS,
+  );
   const { conteoProcesosPorUsuario } = await import("./estados");
   const conteo = await conteoProcesosPorUsuario(filas.map((f) => f.id));
   return filas.filter((f) => !conteo.get(f.id)).slice(0, MAX_DIA);
@@ -280,6 +361,38 @@ export async function enviarCampanaVencidoSinProcesos() {
       CAMPANA_VENCIDO_SIN_PROCESOS,
     );
   }
+  // Segundo y último mensaje a quien sigue vencido y sin procesos.
+  const segundos = await candidatosVencidoSinProcesos2();
+  for (const u of segundos) {
+    if (await esCuentaVaciaDuplicada(u.id).catch(() => false)) continue;
+    const nombre = palabra(u.firstName) || palabra(u.name);
+    const telefono = (u.whatsapp ?? "").replace(/\D/g, "");
+    if (telefono) {
+      whatsapp += await encolarWhatsapp([
+        { tipo: CAMPANA_VENCIDO_SIN_PROCESOS_2, userId: u.id, telefono, mensaje: poner(TEXTO_WA_VENCIDO_SIN_PROCESOS_2, nombre) },
+      ]);
+    }
+    if (u.emailVerified) {
+      const texto = poner(TEXTO_CORREO_2, nombre).replace("{whatsapp}", enlaceWa);
+      correos += await prisma.$executeRawUnsafe(
+        `INSERT INTO "CorreoCola" (campana, "userId", para, asunto, html, texto)
+         SELECT $1, $2, $3, $4, $5, $6
+         WHERE NOT EXISTS (SELECT 1 FROM "CorreoCola" WHERE campana = $1 AND "userId" = $2)`,
+        CAMPANA_VENCIDO_SIN_PROCESOS_2,
+        u.id,
+        u.email,
+        ASUNTO_CORREO_2,
+        correoHtml(texto),
+        correoTexto(texto),
+      );
+    }
+    await notificar(
+      u.id,
+      "¿Te activamos 15 días más?",
+      "Tu prueba terminó sin procesos. Escríbenos y te activamos 15 días más gratis; si nos mandas tus radicados, los cargamos por ti.",
+      CAMPANA_VENCIDO_SIN_PROCESOS_2,
+    );
+  }
   // Con procesos: qué vigilamos, qué le pareció y cómo seguir.
   const conProcesos = await candidatosVencidoConProcesos();
   const enlaceWaCon = await enlaceWhatsappComercial("Hola, Manuela. Tengo una pregunta sobre mi plan de Estradox.");
@@ -328,5 +441,5 @@ export async function enviarCampanaVencidoSinProcesos() {
   }
   // Se marca al final: si algo falla antes, la próxima corrida lo reintenta.
   await prisma.$executeRawUnsafe(`UPDATE "SiteSetting" SET "vencidoSinProcesosFecha" = $1 WHERE id = 'site'`, hoy);
-  return { sinProcesos: elegidos.length, conProcesos: conProcesos.length, whatsapp, correos, push };
+  return { sinProcesos: elegidos.length, sinProcesos2: segundos.length, conProcesos: conProcesos.length, whatsapp, correos, push };
 }
