@@ -47,6 +47,35 @@ const PAUSA_PDF_MAX_MS = Math.max(PAUSA_PDF_MIN_MS, Number(process.env.ESTADOS_P
 /** Tope de juzgados por hora (19 nov 2026: 90; antes 45). Si sale un 403, volver a 45. */
 const TOPE_HORA = Number(process.env.ESTADOS_TOPE_HORA) || 90;
 const TOPE_CICLO = Number(process.env.ESTADOS_TOPE_DIA) || 1080;
+/**
+ * Vacancia judicial (22 dic 2026): del 20 de diciembre al 11 de enero los juzgados
+ * casi no publican (del 19 al 22 de dic, 0 estados nuevos en 600 juzgados revisados
+ * por día) y esas consultas inútiles eran las que el portal terminaba bloqueando.
+ * En vacancia cada juzgado se revisa cada 3 ciclos; los que sí publican algo en
+ * vacancia (turnos, tutelas) siguen cada ciclo, y los pedidos (radicados nuevos,
+ * «Actualizar») siempre. El 12 de enero vuelve solo al ritmo normal.
+ */
+const VACANCIA_DESDE = new Date(process.env.ESTADOS_VACANCIA_DESDE || "2026-12-20T05:00:00Z");
+const VACANCIA_HASTA = new Date(process.env.ESTADOS_VACANCIA_HASTA || "2027-01-12T05:00:00Z");
+const enVacancia = (ahora = Date.now()) => ahora >= VACANCIA_DESDE.getTime() && ahora < VACANCIA_HASTA.getTime();
+
+/**
+ * ¿Le toca revisión general a este juzgado (alias e de EstadoDespacho) en el ciclo que
+ * empezó en `ciclo`? Fuera de vacancia: los activos cada ciclo y los quietos (sin
+ * publicaciones) ciclo de por medio. En vacancia: cada 3 ciclos, salvo los que
+ * publicaron algo desde que empezó.
+ */
+function sqlLeToca(ciclo: string, vacancia: string, vacDesde: string) {
+  return `(e."revisadoAt" IS NULL
+    OR (NOT ${vacancia} AND (
+          (coalesce(e.publicaciones, 0) > 0 AND e."revisadoAt" < ${ciclo})
+       OR (coalesce(e.publicaciones, 0) = 0 AND e."revisadoAt" < ${ciclo}::timestamptz - interval '24 hours')))
+    OR (${vacancia} AND (
+          e."revisadoAt" < ${ciclo}::timestamptz - interval '48 hours'
+       OR (e."revisadoAt" < ${ciclo} AND EXISTS (SELECT 1 FROM "EstadoPublicacion" pv
+             WHERE pv.despacho = e.despacho AND pv.fecha >= ${vacDesde}::date)))))`;
+}
+const fechaVacancia = () => new Date(VACANCIA_DESDE.getTime() - 5 * 3600_000).toISOString().slice(0, 10);
 const MAX_TEXTO_ARCHIVO = 60_000;
 
 // Una sola preparación por proceso, aunque lleguen varias páginas a la vez al arrancar.
@@ -780,10 +809,7 @@ export async function revisarEstados(opts: { forzar?: boolean } = {}) {
       : await prisma.$queryRawUnsafe<{ despacho: string }[]>(
           `SELECT d.despacho FROM unnest($1::text[]) AS d(despacho)
            LEFT JOIN "EstadoDespacho" e ON e.despacho = d.despacho
-           WHERE (e."pedidoAt" IS NOT NULL OR ($4 AND (
-                    e."revisadoAt" IS NULL
-                    OR (coalesce(e.publicaciones, 0) > 0 AND e."revisadoAt" < $2)
-                    OR (coalesce(e.publicaciones, 0) = 0 AND e."revisadoAt" < $2::timestamptz - interval '24 hours'))))
+           WHERE (e."pedidoAt" IS NOT NULL OR ($4 AND ${sqlLeToca("$2", "$5", "$6")}))
              AND (e."errorAt" IS NULL OR e."errorAt" < now() - interval '1 hour')
            ORDER BY e."pedidoAt" NULLS LAST, (e."revisadoAt" IS NULL) DESC,
                     (coalesce(e.publicaciones, 0) > 0) DESC, e."revisadoAt" NULLS FIRST
@@ -792,6 +818,8 @@ export async function revisarEstados(opts: { forzar?: boolean } = {}) {
           inicioNoche(),
           probando ? 1 : DESPACHOS_POR_CORRIDA,
           enCiclo && !cicloLleno,
+          enVacancia(),
+          fechaVacancia(),
         );
     const presupuesto = opts.forzar ? 140 * 60_000 : PRESUPUESTO_MS;
     const cola = [...pendientes];
@@ -853,12 +881,12 @@ export async function estadoEstadosNoche() {
   const [pend] = await prisma.$queryRawUnsafe<{ n: bigint }[]>(
     `SELECT count(*) AS n FROM unnest($1::text[]) AS d(despacho)
      LEFT JOIN "EstadoDespacho" e ON e.despacho = d.despacho
-     WHERE (e."revisadoAt" IS NULL
-            OR (coalesce(e.publicaciones, 0) > 0 AND e."revisadoAt" < $2)
-            OR (coalesce(e.publicaciones, 0) = 0 AND e."revisadoAt" < $2::timestamptz - interval '24 hours'))
+     WHERE ${sqlLeToca("$2", "$3", "$4")}
        AND (e."errorAt" IS NULL OR e."errorAt" < now() - interval '1 hour')`,
     despachos,
     desde,
+    enVacancia(),
+    fechaVacancia(),
   );
   const hayTrabajo = Number(d?.pedidos ?? 0) > 0 || (cicloHabil() && Number(pend?.n ?? 0) > 0);
   const quieto = !ultimaActividad || Date.now() - new Date(ultimaActividad).getTime() > 20 * 60_000;
