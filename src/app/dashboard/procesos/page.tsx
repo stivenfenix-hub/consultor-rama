@@ -50,11 +50,33 @@ function fmt(d: Date | null | undefined) {
 
 type Filtro = "todos" | "novedades" | "aldia";
 
+/**
+ * Procesos organizados por juzgado (29 dic 2026): por ahora solo para Oscar
+ * González, que lo pidió por Soporte (y el root, para verlo). Para dárselo a
+ * otro abogado, agregar su id aquí.
+ */
+const POR_JUZGADO = new Set(["cmvubjdh100v556yaid95fwkd"]);
+
+/** Nombre del juzgado como clave: sin espacios de más ni el "*" que trae la Rama. */
+const claveJuzgado = (s: string | null | undefined) =>
+  (s ?? "").replace(/\*/g, " ").replace(/\s+/g, " ").trim().toUpperCase();
+
+/** "JUZGADO 002 CIVIL MUNICIPAL DE FUSAGASUGÁ" -> "Juzgado 002 Civil Municipal de Fusagasugá". */
+function nombreJuzgado(clave: string) {
+  const menores = new Set(["de", "del", "la", "las", "los", "y", "e", "en"]);
+  return clave
+    .toLowerCase()
+    .split(" ")
+    .map((w, i) => (i > 0 && menores.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(" ")
+    .replace(/ - /g, " – ");
+}
+
 export default async function ProcesosPage({
   searchParams,
 }: {
   /** pe: página de la lista "En estados electrónicos" (de a 20). */
-  searchParams: Promise<{ filtro?: string; pagina?: string; pe?: string; agregar?: string; q?: string }>;
+  searchParams: Promise<{ filtro?: string; pagina?: string; pe?: string; agregar?: string; q?: string; juzgado?: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -131,12 +153,23 @@ export default async function ProcesosPage({
   const hayProcesos = todosGrupos.length > 0;
 
   // Con novedades = tiene actuaciones nuevas que el abogado no ha visto.
-  const { filtro: f, pagina: pg, agregar, q: qRaw } = await searchParams;
+  const { filtro: f, pagina: pg, agregar, q: qRaw, juzgado: jRaw } = await searchParams;
   const q = String(qRaw ?? "").trim().slice(0, 100);
+  const porJuzgado = POR_JUZGADO.has(user.id) || user.role === "admin";
   // Buscador: por radicado (o parte de él) o por palabras (partes, despacho, juzgado,
   // tipo de proceso y lo que salió en sus estados electrónicos). Incluye los que
   // solo están en estados.
-  const grupos = q ? await buscarGrupos(user.id, todosGrupos, q) : todosGrupos;
+  const buscados = q ? await buscarGrupos(user.id, todosGrupos, q) : todosGrupos;
+  // Por juzgado: el despacho actual del proceso (o el del estado electrónico).
+  const juzgadoDe = (g: (typeof todosGrupos)[number]) =>
+    claveJuzgado(g.tipo === "caso" ? g.principal.despacho : g.s.juzgado ?? `Juzgado ${g.s.despacho}`) || "SIN JUZGADO";
+  const juzgados = porJuzgado
+    ? [...buscados.reduce((m, g) => m.set(juzgadoDe(g), (m.get(juzgadoDe(g)) ?? 0) + 1), new Map<string, number>())]
+        .map(([clave, n]) => ({ clave, n }))
+        .sort((a, b) => b.n - a.n || a.clave.localeCompare(b.clave, "es"))
+    : [];
+  const juzgado = porJuzgado && jRaw && juzgados.some((x) => x.clave === jRaw) ? jRaw : "";
+  const grupos = juzgado ? buscados.filter((g) => juzgadoDe(g) === juzgado) : buscados;
   const filtro: Filtro = f === "novedades" || f === "aldia" ? f : "todos";
   const conNovedades = grupos.filter((g) => g.nuevas > 0);
   const alDia = grupos.filter((g) => g.nuevas === 0);
@@ -165,6 +198,7 @@ export default async function ProcesosPage({
     const s = new URLSearchParams();
     if (filtro !== "todos") s.set("filtro", filtro);
     if (q) s.set("q", q);
+    if (juzgado) s.set("juzgado", juzgado);
     if (p > 1) s.set("pagina", String(p));
     const t = s.toString();
     return `/dashboard/procesos${t ? `?${t}` : ""}`;
@@ -253,6 +287,7 @@ export default async function ProcesosPage({
       {hayProcesos && (
         <form method="get" action="/dashboard/procesos" className="procesos-buscar" role="search">
           {filtro !== "todos" && <input type="hidden" name="filtro" value={filtro} />}
+          {juzgado && <input type="hidden" name="juzgado" value={juzgado} />}
           <input
             type="search"
             name="q"
@@ -263,7 +298,7 @@ export default async function ProcesosPage({
           />
           <button type="submit" className="btn">Buscar</button>
           {q && (
-            <Link prefetch={false} href={filtro === "todos" ? "/dashboard/procesos" : `/dashboard/procesos?filtro=${filtro}`} className="btn secondary">
+            <Link prefetch={false} href={`/dashboard/procesos?${new URLSearchParams({ ...(filtro !== "todos" && { filtro }), ...(juzgado && { juzgado }) }).toString()}`} className="btn secondary">
               Limpiar
             </Link>
           )}
@@ -282,7 +317,7 @@ export default async function ProcesosPage({
           {pestanas.map((p) => (
             <Link prefetch={false}
               key={p.key}
-              href={`/dashboard/procesos?${new URLSearchParams({ ...(p.key !== "todos" && { filtro: p.key }), ...(q && { q }) }).toString()}`}
+              href={`/dashboard/procesos?${new URLSearchParams({ ...(p.key !== "todos" && { filtro: p.key }), ...(q && { q }), ...(juzgado && { juzgado }) }).toString()}`}
               className={`tab ${filtro === p.key ? "active" : ""}`}
               scroll={false}
             >
@@ -291,6 +326,32 @@ export default async function ProcesosPage({
             </Link>
           ))}
         </nav>
+      )}
+
+      {porJuzgado && hayProcesos && juzgados.length > 0 && (
+        <details className="card por-juzgado" open={!!juzgado || undefined}>
+          <summary>
+            🏛️ <b>Por juzgado:</b> {juzgado ? nombreJuzgado(juzgado) : `todos (${juzgados.length} juzgados)`}
+          </summary>
+          <div className="por-juzgado-lista">
+            {(() => {
+              const href = (j: string) =>
+                `/dashboard/procesos?${new URLSearchParams({ ...(filtro !== "todos" && { filtro }), ...(q && { q }), ...(j && { juzgado: j }) }).toString()}`;
+              return [
+                <Link prefetch={false} key="" href={href("")} className={`por-juzgado-item ${juzgado ? "" : "activo"}`} scroll={false}>
+                  <span>Todos los juzgados</span>
+                  <span className="tab-count">{buscados.length}</span>
+                </Link>,
+                ...juzgados.map((x) => (
+                  <Link prefetch={false} key={x.clave} href={href(x.clave)} className={`por-juzgado-item ${juzgado === x.clave ? "activo" : ""}`} scroll={false}>
+                    <span>{nombreJuzgado(x.clave)}</span>
+                    <span className="tab-count">{x.n}</span>
+                  </Link>
+                )),
+              ];
+            })()}
+          </div>
+        </details>
       )}
 
       {!hayProcesos && (
