@@ -17,7 +17,19 @@ export function middleware(req: NextRequest) {
   const headers = new Headers(req.headers);
   headers.set("x-pathname", req.nextUrl.pathname);
   headers.set("x-search", req.nextUrl.search);
-  return NextResponse.next({ request: { headers } });
+  const res = NextResponse.next({ request: { headers } });
+  // Sesión que no vence mientras se use: cada visita (GET, no acciones como cerrar
+  // sesión) vuelve a dar 400 días a la cookie. Solo se cierra a mano.
+  if (req.method === "GET" && !req.headers.get("next-action")) {
+    res.cookies.set("session", req.cookies.get("session")!.value, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 400,
+    });
+  }
+  return res;
 }
 
 export const config = { matcher: ["/dashboard/:path*"] };

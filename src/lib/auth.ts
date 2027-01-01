@@ -12,7 +12,9 @@ import { estaDesactivado } from "./cuenta-desactivada";
 
 const COOKIE = "session";
 const SECRET = process.env.SESSION_SECRET ?? "dev-insecure-secret-change-me";
-const MAX_AGE = 60 * 60 * 24 * 30; // 30 dias
+// 400 días (lo máximo que guardan los navegadores); el middleware la renueva en cada
+// visita al panel, así que solo se cierra si el usuario cierra sesión.
+export const MAX_AGE = 60 * 60 * 24 * 400;
 
 function sign(value: string): string {
   const sig = crypto.createHmac("sha256", SECRET).update(value).digest("hex");

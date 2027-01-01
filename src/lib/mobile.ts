@@ -11,7 +11,8 @@ import { getWhatsapp } from "./accounts";
  * por dispositivo, revocable al cerrar sesión. La web sigue usando la cookie.
  */
 
-const TOKEN_TTL_DIAS = 180;
+// La sesión de la app no vence por no usarla: solo se cierra al cerrar sesión (10 años de margen).
+const TOKEN_TTL_DIAS = 3650;
 
 let tablaLista = false;
 async function ensureTable() {
