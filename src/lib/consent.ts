@@ -115,3 +115,18 @@ export async function usuariosParaAvisos(): Promise<string[]> {
   );
   return rows.map((r) => r.id);
 }
+
+/** Solo los activos (pagando o en prueba vigente), sin root ni cuentas desactivadas. */
+export async function usuariosActivosParaAvisos(): Promise<string[]> {
+  await asegurar();
+  const { asegurarColumnaDesactivado } = await import("./cuenta-desactivada");
+  await asegurarColumnaDesactivado();
+  const rows = await prisma.$queryRawUnsafe<{ id: string }[]>(
+    `SELECT u.id FROM "User" u
+      WHERE NOT u."marketingOptOut" AND u.role <> 'admin' AND u."desactivadoAt" IS NULL
+        AND (u."paidUntil" > now()
+          OR coalesce(u."trialEndsAt", greatest(u."createdAt", '2026-10-22 05:00:00+00'::timestamptz)
+               + make_interval(days => coalesce((SELECT "trialDays" FROM "SiteSetting" WHERE id = 'site'), 30))) > now())`,
+  );
+  return rows.map((r) => r.id);
+}

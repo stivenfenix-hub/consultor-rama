@@ -72,7 +72,7 @@ import { MSG_RAMA_ACTUALIZAR } from "@/lib/aviso-rama";
 import { desactivarCuenta, MSG_CUENTA_DESACTIVADA, reactivarCuenta } from "@/lib/cuenta-desactivada";
 import { textoPrivado } from "@/lib/textos-estados";
 import { avisarNuevoUsuario } from "@/lib/aviso-admin";
-import { registrarConsentimientoInicial, setOfertas, usuariosParaAvisos } from "@/lib/consent";
+import { registrarConsentimientoInicial, setOfertas, usuariosActivosParaAvisos, usuariosParaAvisos } from "@/lib/consent";
 import {
   analizarRadicados,
   MAX_RADICADOS_POR_ENVIO,
@@ -406,8 +406,9 @@ export async function enviarPromoAction(
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   }
-  // A todos los usuarios, menos quienes desactivaron ofertas en Configuración.
-  const destinatarios = await usuariosParaAvisos();
+  // A todos los usuarios (o solo a los activos), menos quienes desactivaron ofertas en Configuración.
+  const destinatarios =
+    formData.get("soloActivos") === "on" ? await usuariosActivosParaAvisos() : await usuariosParaAvisos();
   const res = await sendPushToUsers(destinatarios, {
     title: parsed.data.title,
     body: parsed.data.body,
