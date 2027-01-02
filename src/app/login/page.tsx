@@ -51,7 +51,9 @@ export default async function LoginPage({
             <span>By</span>
             <a href={s.byUrl} target="_blank" rel="noopener noreferrer">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={LOGOS.by} alt="By" />
+              <img className="by-blanco" src={LOGOS.by} alt="Volmox" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="by-oscuro" src={LOGOS.byOscuro} alt="Volmox" />
             </a>
           </div>
         </div>

@@ -43,7 +43,7 @@ export type EmailVars = {
 export type EmailTemplate = { subject: string; button: string; body: string };
 
 const FIRMA = `Atentamente,
-El equipo de Estradox by UNOR Group
+El equipo de Estradox by Volmox
 www.estradox.com`;
 
 export const EMAIL_DEFAULTS: Record<EmailKind, EmailTemplate> = {

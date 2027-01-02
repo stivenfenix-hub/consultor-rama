@@ -176,7 +176,9 @@ export function AppShell({
           >
             <span>By</span>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={byLogoUrl} alt="By" />
+            <img className="by-blanco" src={byLogoUrl} alt="Volmox" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="by-oscuro" src={LOGOS.byOscuro} alt="Volmox" />
           </a>
         </div>
       </aside>

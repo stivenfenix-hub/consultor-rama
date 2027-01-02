@@ -15,7 +15,7 @@ export type SiteSettings = {
 const DEFAULTS: SiteSettings = {
   id: "site",
   brandName: "Estradox",
-  byUrl: "https://unorgroup.com",
+  byUrl: "https://volmox.com",
   colorAccent: "#8b3dff",
   colorAccent2: "#4b23e6",
   colorBg: "#0a0820",

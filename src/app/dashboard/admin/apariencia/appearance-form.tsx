@@ -57,7 +57,8 @@ function ColorField({
 const LOGOS_VISTA: { src: string; t: string; bg: string }[] = [
   { src: LOGOS.plataforma, t: "Plataforma (menú y app)", bg: "var(--bg)" },
   { src: LOGOS.correo, t: "Correos", bg: "#fff" },
-  { src: LOGOS.by, t: "By (UNOR)", bg: "var(--bg)" },
+  { src: LOGOS.by, t: "By (Volmox), tema oscuro", bg: "#0b0a1f" },
+  { src: LOGOS.byOscuro, t: "By (Volmox), tema claro y correos", bg: "#fff" },
   { src: LOGOS.notifIcono, t: "Ícono de notificaciones", bg: "var(--bg)" },
   { src: LOGOS.notifBadge, t: "Badge de notificaciones", bg: "#3b3366" },
   { src: LOGOS.favicon, t: "Favicon", bg: "var(--bg)" },
@@ -116,7 +117,7 @@ export function AppearanceForm({ settings }: { settings: S }) {
             type="url"
             name="byUrl"
             defaultValue={settings.byUrl}
-            placeholder="https://unorgroup.com"
+            placeholder="https://volmox.com"
             style={{ maxWidth: 320 }}
           />
         </div>

@@ -367,7 +367,7 @@ input:-webkit-autofill:focus {
   padding: 4px;
 }
 
-/* Footer "By UNOR" en el login */
+/* Footer "By Volmox" en el login */
 .login-by {
   display: flex;
   align-items: center;
@@ -378,7 +378,7 @@ input:-webkit-autofill:focus {
   font-size: 12px;
 }
 .login-by img {
-  height: 20px;
+  height: 13px;
   width: auto;
   display: block;
 }
@@ -498,9 +498,19 @@ input:-webkit-autofill:focus {
   text-decoration: none;
 }
 .sidebar-by img {
-  height: 18px;
+  height: 12px;
   width: auto;
   display: block;
+}
+/* Logo "By": blanco en el tema oscuro, oscuro en el tema claro (día). */
+.by-oscuro {
+  display: none !important;
+}
+html[data-tema="claro"] .by-blanco {
+  display: none !important;
+}
+html[data-tema="claro"] .by-oscuro {
+  display: block !important;
 }
 
 .app-main-col {

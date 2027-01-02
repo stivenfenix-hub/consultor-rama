@@ -12,8 +12,10 @@ export const LOGOS = {
   plataforma: `/marca/logo.png?v=${V}`,
   /** Correos (fondo blanco). */
   correo: `/marca/email.png?v=${V}`,
-  /** Logo "By" (UNOR) del pie del login, el menú y los correos. */
-  by: `/marca/by.png?v=${V}`,
+  /** Logo "By" (Volmox, casa matriz desde ene 2027): blanco para el tema oscuro... */
+  by: `/marca/by-volmox-blanco.png?v=${V}`,
+  /** ...y oscuro para el tema claro (día) y los correos (fondo blanco). */
+  byOscuro: `/marca/by-volmox-oscuro.png?v=${V}`,
   /** Ícono grande y badge de las notificaciones push (ver public/sw.js). */
   notifIcono: `/marca/notif-icon.png?v=${V}`,
   notifBadge: `/marca/notif-badge.png?v=${V}`,
